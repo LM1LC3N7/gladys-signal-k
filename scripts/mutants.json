@@ -1,0 +1,506 @@
+[
+  {
+    "name": "https: any certificate accepted",
+    "file": "src/http.js",
+    "from": "      if (!trusted) {",
+    "to": "      if (false) {"
+  },
+  {
+    "name": "https: fingerprint not compared",
+    "file": "src/http.js",
+    "from": "seen === fingerprint;",
+    "to": "true;"
+  },
+  {
+    "name": "https: connection opened again in clear",
+    "file": "src/http.js",
+    "from": "send({ defaultPort: 443, createConnection: () => socket });",
+    "to": "send({ agent: false, defaultPort: 443, createConnection: () => socket });"
+  },
+  {
+    "name": "http: no size bound",
+    "file": "src/http.js",
+    "from": "if (size > maxBytes) fail('size', 'answer too large');\n            else ",
+    "to": ""
+  },
+  {
+    "name": "http: no whole timeout",
+    "file": "src/http.js",
+    "from": "() => fail('timeout', `no",
+    "to": "() => ((x) => x)(`no"
+  },
+  {
+    "name": "http: abort ignored",
+    "file": "src/http.js",
+    "from": "    signal?.addEventListener('abort', onAbort, { once: true });\n",
+    "to": ""
+  },
+  {
+    "name": "http: a redirect is a success",
+    "file": "src/http.js",
+    "from": "  if (status >= 200 && status < 300) return undefined;",
+    "to": "  if (status >= 200 && status < 400) return undefined;"
+  },
+  {
+    "name": "http: 403 not an access refusal",
+    "file": "src/http.js",
+    "from": "if (status === 401 || status === 403) {",
+    "to": "if (status === 401) {"
+  },
+  {
+    "name": "http: Retry-After not read",
+    "file": "src/http.js",
+    "from": "if (/^\\d{1,9}$/.test(raw)) return Number(raw) * 1000;",
+    "to": "if (/^\\d{1,9}$/.test(raw)) return undefined;"
+  },
+  {
+    "name": "http: a request never sent said maySent",
+    "file": "src/http.js",
+    "from": "    let maySent = false;",
+    "to": "    let maySent = true;"
+  },
+  {
+    "name": "client: token sent on discovery",
+    "file": "src/client.js",
+    "from": "this.request(PATHS.DISCOVERY, { auth: false })",
+    "to": "this.request(PATHS.DISCOVERY, {})"
+  },
+  {
+    "name": "client: any server is a Signal K one",
+    "file": "src/client.js",
+    "from": "if (error || !isObject(data) || !isObject(data.endpoints?.v1)) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "client: any href called",
+    "file": "src/client.js",
+    "from": " || !ACCESS_HREF.test(href)",
+    "to": ""
+  },
+  {
+    "name": "client: any token accepted",
+    "file": "src/client.js",
+    "from": " &&\n      /^[\\x21-\\x7e]+$/.test(token)",
+    "to": ""
+  },
+  {
+    "name": "client: machine clock instead of the server's",
+    "file": "src/client.js",
+    "from": "parseDate(answer.headers.date) ?? now",
+    "to": "now"
+  },
+  {
+    "name": "client: code inside a 200 ignored",
+    "file": "src/client.js",
+    "from": "    if (inner) throw inner;\n",
+    "to": ""
+  },
+  {
+    "name": "client: the vessel answer is bounded as a small one",
+    "file": "src/client.js",
+    "from": "      maxBytes: LIMITS.SELF_BYTES,\n",
+    "to": ""
+  },
+  {
+    "name": "fresh: old values are current",
+    "file": "src/catalog.js",
+    "from": "age <= freshnessOf(leaf, fallback) && ",
+    "to": ""
+  },
+  {
+    "name": "fresh: future dates are current",
+    "file": "src/catalog.js",
+    "from": " && age >= -FRESHNESS.FUTURE",
+    "to": ""
+  },
+  {
+    "name": "fresh: meta.timeout without a maximum",
+    "file": "src/catalog.js",
+    "from": "Math.min(FRESHNESS.MAX, Math.max(FRESHNESS.MIN, seconds * 1000))",
+    "to": "Math.max(FRESHNESS.MIN, seconds * 1000)"
+  },
+  {
+    "name": "fresh: meta.timeout without a minimum",
+    "file": "src/catalog.js",
+    "from": "Math.max(FRESHNESS.MIN, seconds * 1000)",
+    "to": "seconds * 1000"
+  },
+  {
+    "name": "fresh: events are ordinary values",
+    "file": "src/catalog.js",
+    "from": "seconds === 0 || leaf.meta?.updateContract === 'event' ? FRESHNESS.EVENT : fallback",
+    "to": "fallback"
+  },
+  {
+    "name": "units: another unit accepted",
+    "file": "src/catalog.js",
+    "from": "  if (si && typeof units === 'string' && units !== '' && units !== si) return null;\n",
+    "to": ""
+  },
+  {
+    "name": "position: not rounded",
+    "file": "src/catalog.js",
+    "from": "Number(value.toFixed(decimals)) + 0",
+    "to": "value"
+  },
+  {
+    "name": "position: half a position",
+    "file": "src/catalog.js",
+    "from": "if ([...features.values()].some((x) => x.reading === null)) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "position: read without its option",
+    "file": "src/catalog.js",
+    "from": "if (positionDecimals !== null) list",
+    "to": "list"
+  },
+  {
+    "name": "switches: read without their option",
+    "file": "src/catalog.js",
+    "from": "  if (switches) list",
+    "to": "  list"
+  },
+  {
+    "name": "switches: read only ones shown",
+    "file": "src/catalog.js",
+    "from": " && leaf.meta?.supportsPut === true",
+    "to": ""
+  },
+  {
+    "name": "catalog: no maximum of things",
+    "file": "src/catalog.js",
+    "from": ".slice(0, LIMITS.DEVICES)",
+    "to": ""
+  },
+  {
+    "name": "convert: text turned into a number",
+    "file": "src/convert.js",
+    "from": "    if (typeof value !== 'number' || !Number.isFinite(value)) return null;\n    const result = round(compute(value), decimals);",
+    "to": "    const result = round(compute(Number(value)), decimals);"
+  },
+  {
+    "name": "convert: out of range published",
+    "file": "src/convert.js",
+    "from": "Number.isFinite(result) && result >= min && result <= max ? result : null",
+    "to": "result"
+  },
+  {
+    "name": "convert: kelvin kept",
+    "file": "src/convert.js",
+    "from": "celsius: quantity('K', -80, 150, 1, (v) => v - 273.15)",
+    "to": "celsius: quantity('K', -80, 1500, 1)"
+  },
+  {
+    "name": "convert: an unknown switch is off",
+    "file": "src/convert.js",
+    "from": "value === 0 || value === false ? 'off' : null",
+    "to": "'off'"
+  },
+  {
+    "name": "config: multicast addresses accepted",
+    "file": "src/config.js",
+    "from": "  if (isNeverAHost(host)) return { error: 'invalid' };\n",
+    "to": ""
+  },
+  {
+    "name": "config: any token text accepted",
+    "file": "src/config.js",
+    "from": " || !/^[\\x21-\\x7e]+$/.test(raw)) return { error: 'invalid' };\n  return { token",
+    "to": ") return { error: 'invalid' };\n  return { token"
+  },
+  {
+    "name": "config: switches on by any value",
+    "file": "src/config.js",
+    "from": "raw.switches === true",
+    "to": "raw.switches !== undefined"
+  },
+  {
+    "name": "switch: several PUTs",
+    "file": "src/switches.js",
+    "from": "      const leaf = await this.readBack",
+    "to": "      await client.put(path, boolean ? on : Number(on), 1000).catch(() => {});\n      const leaf = await this.readBack"
+  },
+  {
+    "name": "switch: success without reading back",
+    "file": "src/switches.js",
+    "from": "    while (generation === this.generation && this.monotonic() < deadline) {",
+    "to": "    if (generation) return {};\n    while (generation === this.generation && this.monotonic() < deadline) {"
+  },
+  {
+    "name": "switch: old state taken for the wanted one",
+    "file": "src/switches.js",
+    "from": "if (leaf?.state === wanted) return {};",
+    "to": "if (leaf) return {};"
+  },
+  {
+    "name": "switch: 403 is uncertain",
+    "file": "src/switches.js",
+    "from": "  403: T.command.noRight,\n",
+    "to": ""
+  },
+  {
+    "name": "switch: two commands at once",
+    "file": "src/switches.js",
+    "from": "    if (this.running.has(path)) throw fail(T.command.busy);\n",
+    "to": ""
+  },
+  {
+    "name": "switch: no second look",
+    "file": "src/switches.js",
+    "from": "if (outcome.uncertain && generation === this.generation) this",
+    "to": "if (false) this"
+  },
+  {
+    "name": "switch: never outdated",
+    "file": "src/switches.js",
+    "from": "return this.running.has(path) || (this.endedAt.get(path) ?? -Infinity) >= since;",
+    "to": "return false;"
+  },
+  {
+    "name": "switch: always a boolean",
+    "file": "src/switches.js",
+    "from": "boolean ? on : Number(on)",
+    "to": "on"
+  },
+  {
+    "name": "switch: a command never sent said uncertain",
+    "file": "src/switches.js",
+    "from": "      if (err?.maySent === false) return { text: T.command.notSent };\n",
+    "to": ""
+  },
+  {
+    "name": "access: one more request per click",
+    "file": "src/access.js",
+    "from": "    if (this.current) return T.access.waiting;\n",
+    "to": ""
+  },
+  {
+    "name": "access: asked without end",
+    "file": "src/access.js",
+    "from": "if (this.monotonic() < request.deadline) {",
+    "to": "if (true) {"
+  },
+  {
+    "name": "access: Retry-After ignored",
+    "file": "src/access.js",
+    "from": "      if (err?.retryAfter > delay) delay = Math.min(err.retryAfter, INTERVALS.PAUSE_MAX_MS);\n",
+    "to": ""
+  },
+  {
+    "name": "access: goes on after a cancel",
+    "file": "src/access.js",
+    "from": "    if (this.current !== request) return;\n    if (answer",
+    "to": "    if (answer"
+  },
+  {
+    "name": "app: refused token sent again",
+    "file": "src/app.js",
+    "from": "if (this.memory.isRefused(addressText(config.address), config.token)) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "app: refusal not kept",
+    "file": "src/app.js",
+    "from": "      this.memory.refuse(addressText(this.config.address), this.config.token);\n",
+    "to": ""
+  },
+  {
+    "name": "app: token sent before /data is read",
+    "file": "src/app.js",
+    "from": "      if (!this.memory.ready) {",
+    "to": "      if (false) {"
+  },
+  {
+    "name": "app: two readings at once",
+    "file": "src/app.js",
+    "from": "    if (this.reading) return this.reading;\n",
+    "to": ""
+  },
+  {
+    "name": "app: Retry-After ignored",
+    "file": "src/app.js",
+    "from": "          delay = Math.max(delay, pause);\n",
+    "to": ""
+  },
+  {
+    "name": "app: Retry-After without a maximum",
+    "file": "src/app.js",
+    "from": "const pause = Math.min(err.retryAfter, INTERVALS.PAUSE_MAX_MS);",
+    "to": "const pause = err.retryAfter;"
+  },
+  {
+    "name": "app: test button ignores the pause",
+    "file": "src/app.js",
+    "from": "else if (!paused && (",
+    "to": "else if (("
+  },
+  {
+    "name": "app: test button without a gap",
+    "file": "src/app.js",
+    "from": "(!recent || skipped)",
+    "to": "true"
+  },
+  {
+    "name": "app: connected without a current value",
+    "file": "src/app.js",
+    "from": "      if (current) this.setStatus",
+    "to": "      if (true) this.setStatus"
+  },
+  {
+    "name": "app: no states bound",
+    "file": "src/app.js",
+    "from": "return Math.min(LIMITS.STATES_PER_ROUND, LIMITS.STATES_PER_MINUTE - used);",
+    "to": "return Infinity;"
+  },
+  {
+    "name": "app: no states bound per minute",
+    "file": "src/app.js",
+    "from": "LIMITS.STATES_PER_MINUTE - used",
+    "to": "Infinity"
+  },
+  {
+    "name": "app: no rotation",
+    "file": "src/app.js",
+    "from": "      this.offset = from + room;\n",
+    "to": ""
+  },
+  {
+    "name": "app: badge of old values local",
+    "file": "src/app.js",
+    "from": "current.has(id) ? 'local' : 'noValue'",
+    "to": "'local'"
+  },
+  {
+    "name": "app: badge stays local when unreachable",
+    "file": "src/app.js",
+    "from": "!this.reachable ? 'unreachable' : current",
+    "to": "current"
+  },
+  {
+    "name": "app: command without the option",
+    "file": "src/app.js",
+    "from": "    if (!this.config?.switches) refuse(T.command.disabled);\n",
+    "to": ""
+  },
+  {
+    "name": "app: any command value",
+    "file": "src/app.js",
+    "from": "    if (value !== 'on' && value !== 'off') refuse(T.command.badValue);\n",
+    "to": ""
+  },
+  {
+    "name": "app: command while unreachable",
+    "file": "src/app.js",
+    "from": "if (!this.target?.trusted || !this.reachable) refuse(T.command.notConnected);",
+    "to": ""
+  },
+  {
+    "name": "app: another boat keeps the devices",
+    "file": "src/app.js",
+    "from": "    if (this.vessel !== null && this.vessel !== vessel) this.forgetVessel();\n",
+    "to": ""
+  },
+  {
+    "name": "app: boat without identifier accepted",
+    "file": "src/app.js",
+    "from": "if (id === null) throw",
+    "to": "if (false) throw"
+  },
+  {
+    "name": "app: late answer of another server used",
+    "file": "src/app.js",
+    "from": "      if (target !== this.target) return;\n      const id",
+    "to": "      const id"
+  },
+  {
+    "name": "app: configuration never read again",
+    "file": "src/app.js",
+    "from": "if (gen === this.gen && !this.stopped) this.startFromGladys();",
+    "to": ""
+  },
+  {
+    "name": "app: stop waits without end",
+    "file": "src/app.js",
+    "from": "await Promise.race([Promise.all([this.status.chain, written]), limit]);",
+    "to": "await Promise.all([this.status.chain, written]);"
+  },
+  {
+    "name": "app: writes asked for reading only",
+    "file": "src/app.js",
+    "from": "this.config.switches ? 'readwrite' : 'readonly'",
+    "to": "'readwrite'"
+  },
+  {
+    "name": "app: access asked with the token",
+    "file": "src/app.js",
+    "from": "this.newClient(this.target.controller, null)",
+    "to": "this.newClient(this.target.controller)"
+  },
+  {
+    "name": "app: token stored once only",
+    "file": "src/app.js",
+    "from": "        this.saveToken();\n      }, INTERVALS",
+    "to": "      }, INTERVALS"
+  },
+  {
+    "name": "app: hidden options stay in Discovery",
+    "file": "src/app.js",
+    "from": "return !option || (this.config[option] !== null && this.config[option] !== false);",
+    "to": "return true;"
+  },
+  {
+    "name": "app: old switch state after a command",
+    "file": "src/app.js",
+    "from": "if (this.switches.outdated(path, startedAt)) this.keepLeaf(tree, path);",
+    "to": ""
+  },
+  {
+    "name": "store: special file opened",
+    "file": "src/store.js",
+    "from": "      if (!info.isFile()) throw new Error('state file unreadable (not a regular file)');\n",
+    "to": ""
+  },
+  {
+    "name": "store: large file read",
+    "file": "src/store.js",
+    "from": "      if (info.size > MAX_SIZE) return { corrupt: true };\n",
+    "to": ""
+  },
+  {
+    "name": "store: unreadable taken for absent",
+    "file": "src/store.js",
+    "from": "        if (err?.code === 'ENOENT') return null;\n        throw unreadable(err);",
+    "to": "        return null;"
+  },
+  {
+    "name": "memory: never read again",
+    "file": "src/memory.js",
+    "from": "        this.timer = null;\n        this.work();\n      }, INTERVALS",
+    "to": "        this.timer = null;\n      }, INTERVALS"
+  },
+  {
+    "name": "memory: the file wins over a new refusal",
+    "file": "src/memory.js",
+    "from": "if (this.refused === null) this.refused = read.refused;",
+    "to": "this.refused = read.refused;"
+  },
+  {
+    "name": "memory: failed write forgotten",
+    "file": "src/memory.js",
+    "from": "      this.dirty = true;\n      throw",
+    "to": "      throw"
+  },
+  {
+    "name": "devices: a feature is lost",
+    "file": "src/devices.js",
+    "from": "extra.length === 0 ? device : ",
+    "to": "true ? device : "
+  },
+  {
+    "name": "devices: position with history",
+    "file": "src/devices.js",
+    "from": "type: T.UNKNOWN.UNKNOWN, history: false",
+    "to": "type: T.UNKNOWN.UNKNOWN"
+  }
+]

@@ -1,177 +1,213 @@
 {
   "manifest_version": 1,
   "type": "device",
-  "name": "Demo Devices Template",
+  "name": "Signal K",
   "description": {
-    "en": "Starter template showing sensors, a switch, a dimmable light and a smart plug.",
-    "fr": "Template de démarrage : capteurs, interrupteur, lampe variable et prise connectée."
+    "en": "Boat data of a Signal K server: navigation, weather, batteries, tanks, engines.",
+    "fr": "Données de bateau d'un serveur Signal K : navigation, météo, batteries, moteurs."
   },
-  "version": "1.0.0",
-  "docker_image": "ghcr.io/gladysassistant/integration-template-js:1.0.0",
+  "version": "0.1.0",
+  "docker_image": "ghcr.io/lm1lc3n7/gladys-signal-k:0.1.0",
   "gladys_version": ">=5.1.0",
-  "cover_image": "https://raw.githubusercontent.com/GladysAssistant/integration-template-js/master/cover.png",
-  "categories": ["lighting", "security", "environment"],
-  "transports": ["local", "cloud"],
+  "cover_image": "https://raw.githubusercontent.com/LM1LC3N7/gladys-signal-k/main/cover.png",
+  "categories": ["vehicles", "energy", "environment"],
+  "transports": ["local"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "How it works",
+        "fr": "Fonctionnement"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "A Signal K server gathers the instruments of a boat (NMEA 0183, NMEA 2000, Victron…). Gladys reads it on the local network at the pace chosen below and makes one device per thing found (Discovery tab): navigation, weather, batteries, solar, chargers, tanks, engines, rooms. Since version 2.30 a new server wants an access: save the address, use “Request access”, then approve it on the server (Security → Access Requests). Only current values are published: an old one is never shown as new. Never tested on a real boat: do not use it to navigate or as a safety alarm. Unofficial integration, not affiliated with the Signal K project; Signal K is a mark of its owners.",
+        "fr": "Un serveur Signal K rassemble les instruments d'un bateau (NMEA 0183, NMEA 2000, Victron…). Gladys le lit sur le réseau local au rythme choisi ci-dessous et crée un appareil par élément trouvé (onglet Découverte) : navigation, météo, batteries, solaire, chargeurs, réservoirs, moteurs, pièces. Depuis la version 2.30, un nouveau serveur demande un accès : enregistrez l'adresse, utilisez « Demander l'accès », puis approuvez-le sur le serveur (Security → Access Requests). Seules les valeurs actuelles sont publiées. Jamais testée sur un vrai bateau : ne l'utilisez ni pour naviguer ni comme alarme de sécurité. Intégration non officielle, sans lien avec le projet Signal K ; Signal K est une marque de ses propriétaires."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://signalk.org",
+          "label": {
+            "en": "Signal K website",
+            "fr": "Site de Signal K"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+      "key": "address",
+      "type": "string",
+      "label": {
+        "en": "Server address",
+        "fr": "Adresse du serveur"
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
+      "description": {
+        "en": "Name or IP address, followed by :port if it is not 3000. For HTTPS, the full address: https://boat.local:3443.",
+        "fr": "Nom ou adresse IP, suivi de :port si ce n'est pas 3000. En HTTPS, l'adresse complète : https://boat.local:3443."
+      },
+      "placeholder": {
+        "en": "e.g. 192.168.1.50",
+        "fr": "ex. 192.168.1.50"
+      },
+      "required": true
     },
     {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+      "key": "token",
+      "type": "secret",
+      "label": {
+        "en": "Access token (optional)",
+        "fr": "Jeton d'accès (facultatif)"
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
+      "description": {
+        "en": "Filled by “Request access”, or pasted from the server. Kept by Gladys in its database, never shown again, sent only to the server above. Over plain http it crosses your network readable.",
+        "fr": "Rempli par « Demander l'accès », ou collé depuis le serveur. Gardé par Gladys dans sa base, jamais réaffiché, envoyé seulement au serveur ci-dessus. En http simple, il traverse votre réseau en clair."
+      },
+      "required": false
     },
     {
-      "key": "unit",
+      "key": "certificate",
+      "type": "string",
+      "label": {
+        "en": "Certificate fingerprint (optional)",
+        "fr": "Empreinte du certificat (facultatif)"
+      },
+      "description": {
+        "en": "Only for HTTPS with a self-signed certificate: its SHA-256 fingerprint. Leave empty to see it in the status, compare it with the one of your server, then type it here. Any other certificate is then refused.",
+        "fr": "Seulement en HTTPS avec un certificat auto-signé : son empreinte SHA-256. Laissez vide pour la voir dans le statut, comparez-la à celle de votre serveur, puis saisissez-la ici. Tout autre certificat est alors refusé."
+      },
+      "placeholder": {
+        "en": "e.g. AB:CD:EF…",
+        "fr": "ex. AB:CD:EF…"
+      },
+      "required": false
+    },
+    {
+      "key": "read_interval",
       "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
-      "required": false,
-      "default": "celsius",
+      "label": {
+        "en": "Reading",
+        "fr": "Lecture"
+      },
+      "description": {
+        "en": "How often the server is read. Only the values that changed are published.",
+        "fr": "À quel rythme le serveur est lu. Seules les valeurs qui ont changé sont publiées."
+      },
+      "required": true,
+      "default": "60",
       "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
+        {
+          "value": "30",
+          "label": {
+            "en": "Every 30 seconds",
+            "fr": "Toutes les 30 secondes"
+          }
+        },
+        {
+          "value": "60",
+          "label": {
+            "en": "Every minute",
+            "fr": "Toutes les minutes"
+          }
+        },
+        {
+          "value": "300",
+          "label": {
+            "en": "Every 5 minutes",
+            "fr": "Toutes les 5 minutes"
+          }
+        },
+        {
+          "value": "900",
+          "label": {
+            "en": "Every 15 minutes",
+            "fr": "Toutes les 15 minutes"
+          }
+        }
       ]
     },
     {
-      "key": "poll_frequency",
-      "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "key": "position",
+      "type": "select",
+      "label": {
+        "en": "Boat position",
+        "fr": "Position du bateau"
+      },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "Adds a device with the latitude and longitude, rounded before they reach Gladys, without history by default. Never in the logs nor the status.",
+        "fr": "Ajoute un appareil avec la latitude et la longitude, arrondies avant d'arriver dans Gladys, sans historique par défaut. Jamais dans les journaux ni le statut."
+      },
+      "required": true,
+      "default": "off",
+      "options": [
+        {
+          "value": "off",
+          "label": {
+            "en": "Not read",
+            "fr": "Non lue"
+          }
+        },
+        {
+          "value": "4",
+          "label": {
+            "en": "About 10 m",
+            "fr": "Environ 10 m"
+          }
+        },
+        {
+          "value": "3",
+          "label": {
+            "en": "About 100 m",
+            "fr": "Environ 100 m"
+          }
+        },
+        {
+          "value": "2",
+          "label": {
+            "en": "About 1 km",
+            "fr": "Environ 1 km"
+          }
+        }
+      ]
+    },
+    {
+      "key": "switches",
+      "type": "boolean",
+      "label": {
+        "en": "Control the switches",
+        "fr": "Commander les interrupteurs"
+      },
+      "description": {
+        "en": "Adds one device per switch the server can write (lights, pumps…). A switch may drive a pump: check each one before using it in a scene. The access must allow writing: turn this on before “Request access”.",
+        "fr": "Ajoute un appareil par interrupteur que le serveur sait écrire (feux, pompes…). Un interrupteur peut commander une pompe : vérifiez chacun avant de l'utiliser dans une scène. L'accès doit permettre l'écriture : activez ceci avant « Demander l'accès »."
       },
       "required": false,
-      "default": 300,
-      "min": 60,
-      "max": 3600
+      "default": false
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
-      "timeout_seconds": 30
+      "key": "test_connection",
+      "label": {
+        "en": "Test the connection",
+        "fr": "Tester la connexion"
+      },
+      "description": {
+        "en": "Reads the server now (at most every 10 seconds) and tells the result. Tries a refused token once more.",
+        "fr": "Lit le serveur maintenant (au plus toutes les 10 secondes) et donne le résultat. Essaie encore une fois un jeton refusé."
+      },
+      "timeout_seconds": 40
     },
     {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
-    }
-  ],
-  "scene_triggers": [
-    {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
-      "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+      "key": "request_access",
+      "label": {
+        "en": "Request access",
+        "fr": "Demander l'accès"
       },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
-        },
-        {
-          "key": "target",
-          "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
-          "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
-          ]
-        }
-      ],
-      "variables": [
-        {
-          "key": "target",
-          "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
-        }
-      ]
-    }
-  ],
-  "scene_actions": [
-    {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
       "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+        "en": "Sends one access request to the saved address. Approve it on the server (Security → Access Requests) within the hour: the token then arrives by itself.",
+        "fr": "Envoie une demande d'accès à l'adresse enregistrée. Approuvez-la sur le serveur (Security → Access Requests) dans l'heure : le jeton arrive ensuite tout seul."
       },
-      "timeout_seconds": 15,
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ],
-      "outputs": [
-        {
-          "key": "signalled",
-          "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
-        }
-      ]
-    }
-  ],
-  "widgets": [
-    {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
-      },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "timeout_seconds": 20
     }
   ]
 }

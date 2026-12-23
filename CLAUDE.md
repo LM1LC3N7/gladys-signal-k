@@ -5,44 +5,53 @@ contributors.
 
 ## What this is
 
-A Gladys Assistant **external integration**: a Node.js service (Node 22+, ESM,
-no build step) that runs in its own sandboxed Docker container and talks to
-Gladys through
+A Gladys Assistant **external integration**: a Node.js service (Node 22+, ESM, no
+build step) that runs in its own sandboxed Docker container and talks to Gladys
+through
 [`@gladysassistant/integration-sdk`](https://github.com/GladysAssistant/integration-sdk-js),
-its only runtime dependency. It started from the official JavaScript template.
+its only runtime dependency. It reads a Signal K server (a boat) over HTTP on the
+local network. Never tested on a real boat. The decisions are in `TODO.md`.
 
 ## Commands
 
 ```bash
 npm install
 npm test                                  # node --test, the built-in runner
-node --test test/devices.test.js          # one file
-node --test --test-name-pattern "plug"    # tests whose name matches
+node --test test/switches.test.js         # one file
 npm run lint                              # ESLint
 npm run format:check                      # Prettier, as the CI runs it
 npm run format                            # Prettier, fix in place
+node scripts/mutants.mjs                  # each guard removed in turn: a test must fail
 npx github:GladysAssistant/integration-store .   # store admission checks
 ```
-
-The CI (`.github/workflows/ci.yml`) runs `format:check`, `lint` and `test` on
-Node 22 and 24, and builds the Docker image: run the three commands before
-pushing.
 
 ## Architecture
 
 ```
-index.js                          SDK wiring only: handlers registered before connect()
-src/devices/index.js              registry of the device blueprints + dispatch helpers
-src/devices/<type>.js             one device type per file (buildDevice, onPoll, onSetValue...)
-src/scenes.js                     scene action handlers (manifest `scene_actions`)
-src/widgets.js                    dashboard widget handlers (manifest `widgets`)
-src/config.js                     DEFAULT_CONFIG (mirrors the manifest defaults) + normalization
-src/weather.js                    example driver (Open-Meteo)
-gladys-assistant-integration.json manifest: name, config_schema, actions, image...
-docs/en.md, docs/fr.md            user documentation, re-hosted by Gladys (mandatory)
-test/                             node --test, against the SDK's fake Gladys (integration-sdk/testing)
-.github/scripts/release.mjs       release helpers (manifest bump, changelog), tested in test/
+index.js            SDK wiring only: handlers registered before connect()
+src/handlers.js     manifest actions and device commands -> the app
+src/app.js          pace, statuses, badges, publications
+src/client.js       the Signal K routes; src/http.js: one bounded exchange, certificate
+src/catalog.js      vessel tree -> things and readings (pure); src/convert.js: units
+src/devices.js      things -> Gladys devices and states (pure)
+src/switches.js     one PUT and its reading back; src/access.js: the access request
+src/memory.js       /data (src/store.js): client id, mark of a refused token
+src/config.js       configuration; src/i18n.js: texts; src/constants.js: limits
+test/               helpers (scripted client, virtual clock), kit (HTTP(S) servers)
 ```
+
+## Specific to Signal K
+
+- A value is published only if its date is recent on the clock of the **server**.
+  Unknown is `null`, never 0. An unexpected unit is unknown.
+- The token goes out only after the certificate check, never through a redirect.
+  Never log it, nor the position, nor the identifiers of the boat.
+- For HTTPS, `agent: false` must stay out of the request: with it Node ignores
+  `createConnection` and opens a connection of its own, in clear.
+- A command is one PUT, never sent again. A 401/403 on it never discards the token.
+- Decisions on delays use the monotonic clock; the wall clock is for dates only.
+- Never read GPL/AGPL code for this module; copy no text of the specification
+  (CC BY-SA).
 
 ## Rules
 

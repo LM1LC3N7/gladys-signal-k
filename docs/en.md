@@ -1,61 +1,155 @@
-# Demo Devices Template
+# Signal K
 
-This is the user documentation of the integration. Gladys re-hosts this file
-and shows a permanent **Documentation** link to it in the Configuration screen
-(in the user's language, with English as the fallback) — it is when
-configuring that the user needs it most. Keep the short onboarding hints in
-the `section` blocks of the manifest `config_schema`; put the long
-step-by-step (screenshots, troubleshooting…) here.
+Shows in Gladys what a [Signal K](https://signalk.org) server knows of a boat (or
+a camper van): navigation, weather, batteries, solar chargers, tanks, engines,
+rooms. The server gathers the instruments (NMEA 0183, NMEA 2000, Victron and
+others) on its own machine; this integration reads it on the local network,
+through its HTTP interface.
+
+> This integration has never been tested on a real boat: it was written from the
+> official documentation and tried with local fake servers and the public demo
+> server of the project. Do not use it to navigate, nor as a safety alarm (bilge,
+> anchor, fire). Feedback is welcome.
 
 ## What you get
 
-Six demo devices show up after installation: a weather station (real data
-from Open-Meteo), a switch, a dimmable light, a smart plug with power
-metering, a motion sensor and a camera.
+One device per thing the server knows, in the Discovery tab. A feature exists
+only if the server has it.
+
+| Device              | Features                                                                                                                      | Signal K paths                                                                                                                                                                                                                |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Boat navigation     | speed over ground and through water (km/h), course and headings (degrees), depths (m), state, distance to the anchor (m)      | `navigation.`: `speedOverGround`, `speedThroughWater`, `courseOverGroundTrue`, `headingTrue`, `headingMagnetic`, `state`, `anchor.currentRadius`; `environment.depth.`: `belowSurface`, `belowTransducer`, `belowKeel`        |
+| Boat weather        | temperature, humidity, pressure (hPa), water temperature, apparent and true wind: speed (km/h), angle and direction (degrees) | `environment.outside.`: `temperature`, `relativeHumidity` (or `humidity`), `pressure`; `environment.water.temperature`; `environment.wind.`: `speedApparent`, `angleApparent`, `speedTrue`, `angleTrueWater`, `directionTrue` |
+| Battery             | state of charge (%), voltage, current, temperature, time remaining (minutes)                                                  | `electrical.batteries.*`                                                                                                                                                                                                      |
+| Solar               | power (W), production today (kWh), voltage, current                                                                           | `electrical.solar.*`                                                                                                                                                                                                          |
+| Charger, alternator | voltage, current, temperature, charging mode                                                                                  | `electrical.chargers.*`, `electrical.alternators.*`                                                                                                                                                                           |
+| Tank                | level (%)                                                                                                                     | `tanks.*.*`                                                                                                                                                                                                                   |
+| Engine              | state, revolutions (rpm), temperatures, oil pressure (bar), alternator voltage                                                | `propulsion.*`                                                                                                                                                                                                                |
+| Room                | temperature, humidity                                                                                                         | `environment.inside` and `environment.inside.*`                                                                                                                                                                               |
+| Boat position       | latitude, longitude, rounded (option, off by default)                                                                         | `navigation.position`                                                                                                                                                                                                         |
+| Switch              | state, on or off (option, off by default)                                                                                     | `electrical.switches.*` the server can write                                                                                                                                                                                  |
+
+The wind angles are given from the bow: positive to starboard, negative to port.
+Gladys has no unit for degrees nor rpm: these features show a bare number. At
+most 100 devices are made.
+
+**Units.** Signal K sends SI units (kelvin, radian, metre per second, pascal,
+ratio); they are converted. A value the server marks with another unit is left
+out rather than guessed.
+
+**Names.** The names given on the server are used (`House bank`), else the
+Signal K key. The name and the identifiers of the boat are not used.
+
+## Only current values
+
+Signal K keeps the last value of every instrument, even one turned off for
+days. Each value carries its date: it is published only if it is recent, compared
+to the clock of the server:
+
+- 10 minutes by default, or the delay the server gives for this value (kept
+  between 1 minute and 1 hour);
+- 1 hour for a value the server sends only when it changes, switches included.
+
+An older value, or one without a date, stays unknown (never 0). Gladys goes on
+showing the last value it received, with its date: an integration cannot erase
+it. The badge of the device tells: **local** when at least one of its values is
+current, **unreachable** when none is, or when the server does not answer.
+
+## Before you start
+
+- A Signal K server on your local network, reachable from Gladys (port 3000 by
+  default).
+- **Access.** Since version 2.30, a new Signal K server has its security on: it
+  answers only to an access you approved. A server that allows reading without an
+  account, or without security, needs no token.
+
+## Get the access
+
+1. Type the server address in the Configuration screen and save.
+2. To control switches later, turn on **Control the switches** first: the access
+   then asks for the right to write, otherwise to read only.
+3. Click **Request access**.
+4. On the Signal K server: **Security → Access Requests**, approve "Gladys
+   Assistant". Choose how long the access lasts there.
+5. Within a few seconds the integration receives the token and stores it in its
+   configuration.
+
+One click sends one request. The integration waits for your approval for one
+hour. If Gladys restarts meanwhile, or if the server says that it already has a
+request, deny the old one on the server and click again. You may also paste a
+token made on the server in the **Access token** field.
+
+A token the server refuses (expired, revoked) is not sent again by itself, even
+after a restart: request a new access, paste another token, or use the test button
+to try it once more.
 
 ## Configuration
 
-1. Open the **Configuration** tab of the integration.
-2. Set the **latitude** and **longitude** the demo weather station should
-   observe (they default to Paris), and pick your temperature unit.
-   The **refresh interval** sets how often the weather station and the
-   plug's power are read: every 5 minutes by default, every minute at most.
-3. Save: the devices appear in the **Discovery** tab, ready to be added.
+- **Server address**: name or IP address, `:port` if not 3000
+  (`192.168.1.50:3001`). With HTTPS, the full address (`https://boat.local:3443`).
+  A redirection is not followed: type the final address.
+- **Access token**: filled by the button, or pasted.
+- **Certificate fingerprint**: only for HTTPS with a self-signed certificate. Leave
+  it empty: the status shows the fingerprint seen, and nothing is sent. Compare it
+  with the one of your server, for example on the server machine:
+  `openssl x509 -in ssl-cert.pem -noout -fingerprint -sha256`. If it is the same,
+  type it. If the certificate changes later, nothing is sent until you type the new
+  one.
+- **Reading**: every 30 seconds, minute (default), 5 or 15 minutes. The whole boat is
+  read at once; only the values that changed are published (an unchanged one again
+  once an hour).
+- **Boat position**: not read by default; else rounded to about 10 m, 100 m or 1 km.
+- **Control the switches**: off by default.
 
-The **Prefer the local connection** toggle drives the demo plug: it reports
-the channel it actually uses as a badge (local or cloud), with an orange dot
-when it runs degraded (local refused, cloud fallback).
+## Switches
 
-## Actions
+A switch of a boat may drive a light, but also a pump, a heater or a windlass:
+the integration cannot tell. This is why switches are an option, and appear in
+Gladys as a list (`Off` / `On`), not as a Gladys switch: a scene or a voice command
+that "turns everything off" does not touch them. Check what each one does before
+using it in a scene. Only the switches the server can write are shown, on or off;
+dimmers are not.
 
-- **Test the weather provider** — performs a live request to Open-Meteo and
-  shows the current temperature and humidity under the button.
-- **Identify a device** — pick one of your devices in the list and it will
-  signal itself (the demo light "blinks" in the logs).
+A command is sent once. The integration then reads the switch back for up to
+3.4 seconds:
 
-## Scenes
+- the switch shows the wanted state: done;
+- the server refuses: the error says so (the access may be read only: request it
+  again with the option on);
+- no confirmation: the error says that the command was sent without
+  confirmation. It is not sent again by itself. The switch is read once more 5 seconds
+  later. Look at the switch itself.
 
-The integration adds its own cards to the scene editor (Gladys 5.1 or
-later), under the **Integrations** category:
+## Privacy
 
-- **Motion detected** (trigger) — starts the scene when a demo motion sensor
-  sees something move. Optionally pick the sensor and what moved (person,
-  animal); left empty, any detection matches. The following actions can
-  read what moved with `{{triggerEvent.data.target}}`.
-- **Identify a device** (action) — makes the chosen device signal itself.
-  It returns whether the device could signal itself, so the following
-  actions can depend on it.
+- The position of the boat is personal data: off by default, rounded before it
+  reaches Gladys, without history by default, not written in the logs, the status nor
+  the answers of the buttons. If the option is off it is received with the rest of the
+  boat, but not used.
+- The token is kept by Gladys in its database, and sent only to your server. It is not
+  written in the logs nor in the storage of the integration.
+- Over plain `http`, the token and the values cross your network readable by the other
+  machines on it. Keep the server on your local network, or use HTTPS.
+- Everything stays local: nothing is sent to the Internet.
 
-## Dashboard
+## Status and test button
 
-Add the **Demo status** widget to a dashboard: it shows the live
-temperature of the weather station and the power of the office plug, the
-connection the plug currently uses (orange when degraded) and the observed
-location. Its **Identify the light** button makes the demo light signal
-itself.
+The Configuration screen shows the state: connected (with a current value at
+least), no current value, access needed, token refused, certificate not trusted, or
+the reason of a failure. A failed reading is tried again after 30 seconds, then more
+and more slowly up to 5 minutes (not sooner than the chosen interval), or after the
+delay the server asks for, one hour at most.
 
-## Troubleshooting
+**Test the connection** reads the server now, at most every 10 seconds.
 
-The integration logs everything it does: check the integration logs from the
-Gladys UI (or `docker logs` on the host) with `LOG_LEVEL=debug` for the full
-detail.
+## Good to know
+
+- The identity of the devices comes from the identifier of the boat (a digest of its
+  `uuid`, else `mmsi`): another address of the same server keeps the same devices.
+- Several sources for one value: the one the server prefers is used.
+- Not shown: engine hours and other lifetime counters, alarms, routes, other
+  vessels.
+- A server that restarts takes a little time to know every instrument again.
+
+Unofficial integration, not affiliated with the Signal K project. Signal K and its
+logo are marks of their owners.
