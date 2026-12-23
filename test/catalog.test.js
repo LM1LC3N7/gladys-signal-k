@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { freshnessOf, isCurrent, readVessel, vesselId } from '../src/catalog.js';
+import { freshnessOf, isCurrent, readVessel, vesselIds } from '../src/catalog.js';
 import { boat, leaf } from './helpers/boat.js';
 
 const NOW = Date.UTC(2026, 5, 1, 12);
@@ -121,11 +121,11 @@ test('the older name of the humidity is read too', () => {
 });
 
 test('the identifier of the boat: uuid, else mmsi', () => {
-  assert.equal(vesselId({ uuid: 'u', mmsi: '1' }), 'u');
-  assert.equal(vesselId({ mmsi: '230000000' }), '230000000');
-  assert.equal(vesselId({ mmsi: 230000000 }), '230000000');
+  assert.deepEqual(vesselIds({ uuid: 'u', mmsi: '1' }), { uuid: 'u', mmsi: '1' });
+  assert.deepEqual(vesselIds({ mmsi: '230000000' }), { uuid: null, mmsi: '230000000' });
+  assert.deepEqual(vesselIds({ mmsi: 230000000 }), { uuid: null, mmsi: '230000000' });
   for (const tree of [{}, { uuid: '' }, { uuid: 'x'.repeat(201) }, { uuid: {} }]) {
-    assert.equal(vesselId(tree), null);
+    assert.equal(vesselIds(tree), null);
   }
 });
 

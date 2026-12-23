@@ -7,6 +7,7 @@
 export const ACTIONS = Object.freeze({
   TEST: 'test_connection',
   REQUEST_ACCESS: 'request_access',
+  SAME_BOAT: 'same_boat',
 });
 
 /** The HTTP port of a Signal K server, for an address without scheme nor port. */
@@ -31,6 +32,10 @@ export const LIMITS = Object.freeze({
   SMALL_BYTES: 64 * 1024,
   /** Devices made of one vessel. */
   DEVICES: 100,
+  /** Answers 500 in a row to an access request: the server no longer knows it. */
+  ACCESS_ERRORS: 3,
+  /** Boats remembered in /data. */
+  BOATS: 10,
   /** States sent per reading, and per minute (Gladys takes 300 per minute). */
   STATES_PER_ROUND: 120,
   STATES_PER_MINUTE: 240,
@@ -48,6 +53,8 @@ export const TIMEOUTS = Object.freeze({
   ACCESS: 8_000,
   /** A command, its reading back included: Gladys waits about 5 s. */
   COMMAND: 3_400,
+  /** "Off" before any reading: the part of COMMAND the reading of the boat may take. */
+  FIRST_READING: 1_800,
   /** Between two readings back of a command. */
   READ_BACK: 300,
   /** stop() never waits longer for a pending status or file. */

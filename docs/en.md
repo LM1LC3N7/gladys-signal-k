@@ -7,8 +7,8 @@ others) on its own machine; this integration reads it on the local network,
 through its HTTP interface.
 
 > This integration has never been tested on a real boat: it was written from the
-> official documentation and tried with local fake servers and the public demo
-> server of the project. Do not use it to navigate, nor as a safety alarm (bilge,
+> official documentation, and its access request, readings and commands were tried
+> on a real Signal K server (2.38.2) with test switches. Do not use it to navigate, nor as a safety alarm (bilge,
 > anchor, fire). Feedback is welcome.
 
 ## What you get
@@ -74,8 +74,12 @@ current, **unreachable** when none is, or when the server does not answer.
 5. Within a few seconds the integration receives the token and stores it in its
    configuration.
 
+If the server says that it does not take access requests, tick **Allow New Device
+Registration** in **Security → Settings** on it.
+
 One click sends one request. The integration waits for your approval for one
-hour. If Gladys restarts meanwhile, or if the server says that it already has a
+hour. A Signal K server that restarts forgets the requests: the status says so, click
+again. If Gladys restarts meanwhile, or if the server says that it already has a
 request, deny the old one on the server and click again. You may also paste a
 token made on the server in the **Access token** field.
 
@@ -97,7 +101,8 @@ to try it once more.
   one.
 - **Reading**: every 30 seconds, minute (default), 5 or 15 minutes. The whole boat is
   read at once; only the values that changed are published (an unchanged one again
-  once an hour).
+  once an hour). On a very large boat, at most 120 values go to Gladys per reading and
+  240 per minute: the changed ones first, the others at the next readings.
 - **Boat position**: not read by default; else rounded to about 10 m, 100 m or 1 km.
 - **Control the switches**: off by default.
 
@@ -120,6 +125,13 @@ A command is sent once. The integration then reads the switch back for up to
   confirmation. It is not sent again by itself. The switch is read once more 5 seconds
   later. Look at the switch itself.
 
+**Off has priority.** It is sent at once, even while an `On` still waits for its
+confirmation (it replaces it), and even if the last reading failed; `On` is refused in
+these cases. If `Off` cannot reach the server, the error says so, and it is not kept to
+be sent later: a bilge pump turned off hours after your click could be dangerous. If
+the server carries out the replaced `On` after the `Off`, the reading made 5 seconds
+later shows it. Just after a restart, the boat has to be read once before a command.
+
 ## Privacy
 
 - The position of the boat is personal data: off by default, rounded before it
@@ -128,6 +140,9 @@ A command is sent once. The integration then reads the switch back for up to
   boat, but not used.
 - The token is kept by Gladys in its database, and sent only to your server. It is not
   written in the logs nor in the storage of the integration.
+- That storage holds, for the last 10 boats read, the server address and salted digests
+  of their identifiers, to recognise them. An MMSI is a short number: such a digest hides
+  it from a glance, not from someone who copies the file and tries every number.
 - Over plain `http`, the token and the values cross your network readable by the other
   machines on it. Keep the server on your local network, or use HTTPS.
 - Everything stays local: nothing is sent to the Internet.
@@ -144,8 +159,13 @@ delay the server asks for, one hour at most.
 
 ## Good to know
 
-- The identity of the devices comes from the identifier of the boat (a digest of its
-  `uuid`, else `mmsi`): another address of the same server keeps the same devices.
+- The identity of the devices comes from the first identifier known of the boat (a digest
+  of its `uuid`, else `mmsi`): another address of the same server keeps the same devices.
+- Saving an MMSI in a Signal K server removes its `uuid`. Enter it before adding the
+  devices if you can. Otherwise the integration recognises the boat when the server
+  demands a token and takes the same one. If it cannot be sure, the status asks: click
+  **Same boat as before** to keep your devices, or add the new ones if it is another
+  boat. Two boats are not merged without that proof or your click.
 - Several sources for one value: the one the server prefers is used.
 - Not shown: engine hours and other lifetime counters, alarms, routes, other
   vessels.

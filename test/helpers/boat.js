@@ -74,6 +74,8 @@ export class FakeServer {
     /** Method name -> function (args) => result, or an error to throw. */
     this.on = {};
     this.values = {};
+    /** Does it demand a token to be read? */
+    this.locked = true;
   }
 
   wall() {
@@ -97,16 +99,18 @@ export class FakeServer {
 
   createClient = (options) => {
     this.clients.push(options);
-    const call = async (name, args, normal) => {
+    const call = async (name, args, normal, signal) => {
       this.calls.push({ name, args, token: options.token, at: this.clock.elapsed });
       const scripted = this.on[name];
       const result = typeof scripted === 'function' ? scripted(...args) : scripted;
       if (result instanceof Error) throw result;
       if (result && typeof result.then === 'function') {
         const aborted = new Promise((_, reject) => {
-          options.signal.addEventListener('abort', () =>
-            reject(new SignalKError('aborted', 'request aborted')),
-          );
+          for (const s of [options.signal, signal].filter(Boolean)) {
+            s.addEventListener('abort', () =>
+              reject(new SignalKError('aborted', 'request aborted', { maySent: true })),
+            );
+          }
         });
         const value = await Promise.race([result, aborted]);
         return value ?? normal();
@@ -116,15 +120,27 @@ export class FakeServer {
     return {
       discover: () => call('discover', [], () => ({ version: '2.38.0' })),
       readSelf: () => call('readSelf', [], () => ({ tree: this.tree(), serverNow: this.wall() })),
-      readPath: (path, timeout) =>
-        call('readPath', [path, timeout], () => ({
-          tree: path.split('.').reduce((n, k) => n[k], this.tree()),
-          serverNow: this.wall(),
-        })),
-      put: (path, value, timeout) =>
-        call('put', [path, value, timeout], () => {
-          this.values[path] = value;
-        }),
+      refusesAnonymous: () => call('refusesAnonymous', [], () => this.locked),
+      readPath: (path, timeout, signal) =>
+        call(
+          'readPath',
+          [path, timeout],
+          () => ({
+            tree: path.split('.').reduce((n, k) => n[k], this.tree()),
+            serverNow: this.wall(),
+          }),
+          signal,
+        ),
+      put: (path, value, timeout, signal) =>
+        call(
+          'put',
+          [path, value, timeout],
+          () => {
+            this.values[path] = value;
+            return { done: false };
+          },
+          signal,
+        ),
       requestAccess: (request) =>
         call('requestAccess', [request], () => ({ href: '/signalk/v1/requests/abc' })),
       pollAccess: (href) => call('pollAccess', [href], () => ({ state: 'pending' })),

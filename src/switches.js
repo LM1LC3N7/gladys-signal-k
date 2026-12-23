@@ -3,9 +3,15 @@
 // shows the wanted state. Only a reading back is a success. A command without
 // an answer is never sent again: it is said to be uncertain, and its switch is
 // read once more a little later.
+//
+// One command at a time per switch, except "off": it never waits. It cuts the
+// command under way, takes its place and leaves at once; whatever the replaced
+// one still receives is dropped. The server may still carry out an "on" it had
+// already received: the switch is read once more, to show it.
 // -----------------------------------------------------------------------------
 
 import { INTERVALS, TIMEOUTS } from './constants.js';
+import { switchState } from './convert.js';
 import { readSwitch } from './catalog.js';
 import { T } from './i18n.js';
 
@@ -28,10 +34,10 @@ export class SwitchCommands {
     this.timers = timers;
     this.logger = logger;
     this.onRead = onRead;
-    this.running = new Set();
+    /** path -> the command under way: { path, controller, wake, end }. */
+    this.running = new Map();
     this.endedAt = new Map();
     this.followUps = new Map();
-    this.waits = new Set();
     this.generation = 0;
   }
 
@@ -40,8 +46,7 @@ export class SwitchCommands {
     this.generation += 1;
     for (const timer of this.followUps.values()) this.timers.clearTimeout(timer);
     this.followUps.clear();
-    for (const wait of [...this.waits]) wait();
-    this.running.clear();
+    for (const command of [...this.running.values()]) this.cut(command, T.command.unconfirmed);
     this.endedAt.clear();
   }
 
@@ -52,76 +57,89 @@ export class SwitchCommands {
 
   /** Every path a command touched. */
   touched() {
-    return new Set([...this.running, ...this.endedAt.keys()]);
+    return new Set([...this.running.keys(), ...this.endedAt.keys()]);
   }
 
-  /** Waits, cut short by reset(). */
-  pause(ms) {
+  /** Ends a command now: its exchange, its wait, and its right to say anything. */
+  cut(command, text) {
+    this.running.delete(command.path);
+    command.end = { text };
+    command.controller.abort();
+    command.wake?.();
+  }
+
+  /** Waits, cut short by cut(). */
+  pause(command, ms) {
     return new Promise((resolve) => {
-      const done = () => {
+      const timer = this.timers.setTimeout(resolve, ms);
+      command.wake = () => {
         this.timers.clearTimeout(timer);
-        this.waits.delete(done);
         resolve();
       };
-      const timer = this.timers.setTimeout(done, ms);
-      this.waits.add(done);
     });
   }
 
   /** `item`: a switch of src/catalog.js; `wanted`: 'on' | 'off'. */
-  async run(client, item, wanted) {
+  async run(client, item, wanted, deadline = this.monotonic() + TIMEOUTS.COMMAND) {
     const { path } = item;
-    if (this.running.has(path)) throw fail(T.command.busy);
-    const generation = this.generation;
-    const deadline = this.monotonic() + TIMEOUTS.COMMAND;
-    this.running.add(path);
-    if (this.followUps.has(path)) this.timers.clearTimeout(this.followUps.get(path));
+    const before = this.running.get(path);
+    if (before && wanted !== 'off') throw fail(T.command.busy);
+    // The one replaced, or one just sent without confirmation, may still act.
+    const late = before !== undefined || this.followUps.has(path);
+    if (before) this.cut(before, T.command.replaced);
+    this.timers.clearTimeout(this.followUps.get(path));
     this.followUps.delete(path);
-    let outcome;
-    try {
-      outcome = await this.send(client, item, wanted, deadline);
-    } finally {
-      if (generation === this.generation) {
-        this.running.delete(path);
-        this.endedAt.set(path, this.monotonic());
-      }
+    const command = { path, controller: new AbortController(), wake: null, end: null };
+    this.running.set(path, command);
+    const outcome = await this.send(client, item, wanted, deadline, command);
+    if (command.end === null) {
+      this.running.delete(path);
+      this.endedAt.set(path, this.monotonic());
+      if (outcome.uncertain || late) this.followUp(client, path);
     }
-    if (outcome.text === undefined) return;
-    this.logger.warn(`Switch command: ${outcome.text.en}`);
-    if (outcome.uncertain && generation === this.generation) this.followUp(client, path);
-    throw fail(outcome.text);
+    const { text } = command.end ?? outcome;
+    if (text === undefined) return;
+    this.logger.warn(`Switch command: ${text.en}`);
+    throw fail(text);
   }
 
   /** -> {} (done) | { text, uncertain } */
-  async send(client, { path, boolean }, wanted, deadline) {
-    const generation = this.generation;
+  async send(client, { path, boolean }, wanted, deadline, command) {
+    const { signal } = command.controller;
     const on = wanted === 'on';
+    let done = false;
     try {
-      await client.put(path, boolean ? on : Number(on), deadline - this.monotonic());
+      const answer = await client.put(
+        path,
+        boolean ? on : Number(on),
+        deadline - this.monotonic(),
+        signal,
+      );
+      done = answer?.done === true;
     } catch (err) {
       if (err?.maySent === false) return { text: T.command.notSent };
       if (REFUSALS[err?.status]) return { text: REFUSALS[err.status] };
       // A delay, a cut, a 429, a 5xx, an unknown code: it may have been done.
     }
-    while (generation === this.generation && this.monotonic() < deadline) {
-      const leaf = await this.readBack(client, path, deadline - this.monotonic());
-      if (generation !== this.generation) break;
+    while (command.end === null && this.monotonic() < deadline) {
+      const leaf = await this.readBack(client, path, deadline - this.monotonic(), command);
       if (leaf?.state === wanted) return {};
+      // Said done, and the switch was already there: its date may be old.
+      if (done && leaf?.value === wanted) return {};
       const left = deadline - this.monotonic();
       if (left <= TIMEOUTS.READ_BACK) break;
-      await this.pause(TIMEOUTS.READ_BACK);
+      if (command.end === null) await this.pause(command, TIMEOUTS.READ_BACK);
     }
     return { text: T.command.unconfirmed, uncertain: true };
   }
 
-  /** Reads one switch and passes it on. -> { state } or null */
-  async readBack(client, path, timeout) {
-    const generation = this.generation;
+  /** Reads one switch and passes it on. -> { state, value (whatever its date) } or null */
+  async readBack(client, path, timeout, command) {
     try {
-      const { tree, serverNow } = await client.readPath(path, timeout);
-      if (generation !== this.generation) return null;
+      const { tree, serverNow } = await client.readPath(path, timeout, command.controller.signal);
+      if (command.end !== null) return null;
       this.onRead(path, tree);
-      return { state: readSwitch(tree, serverNow) };
+      return { state: readSwitch(tree, serverNow), value: switchState(tree.value) };
     } catch {
       return null;
     }
@@ -134,7 +152,7 @@ export class SwitchCommands {
         this.followUps.delete(path);
         const started = this.monotonic();
         try {
-          const generation = this.generation;
+          const { generation } = this;
           const { tree } = await client.readPath(path, TIMEOUTS.DISCOVERY);
           if (generation === this.generation && !this.outdated(path, started)) {
             this.onRead(path, tree);

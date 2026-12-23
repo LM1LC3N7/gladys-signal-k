@@ -33,12 +33,13 @@ export class SignalKClient {
     this.send = send;
   }
 
-  async request(path, { auth = true, ...options }) {
+  async request(path, { auth = true, signal, ...options }) {
+    const signals = [this.signal, signal].filter(Boolean);
     const headers = auth && this.token ? { Authorization: `Bearer ${this.token}` } : {};
     return this.send(this.address, path, {
       timeout: TIMEOUTS.DISCOVERY,
       maxBytes: LIMITS.SMALL_BYTES,
-      signal: this.signal,
+      signal: signals.length > 1 ? AbortSignal.any(signals) : signals[0],
       fingerprint: this.fingerprint,
       ...options,
       headers,
@@ -50,6 +51,12 @@ export class SignalKClient {
     const answer = await this.request(PATHS.DISCOVERY, { auth: false });
     const error = statusError(answer, this.now());
     if (error && ['redirect', 'rate_limited', 'unavailable'].includes(error.kind)) throw error;
+    if (error?.kind === 'unauthorized') {
+      // Signal K itself never protects this page, and it got no token to refuse.
+      throw new SignalKError('proxy', `access refused on ${PATHS.DISCOVERY}`, {
+        status: error.status,
+      });
+    }
     const data = parseJson(answer.body);
     if (error || !isObject(data) || !isObject(data.endpoints?.v1)) {
       throw new SignalKError('not_signalk', 'not a Signal K server');
@@ -69,9 +76,25 @@ export class SignalKClient {
     return this.readTree(answer);
   }
 
+  /**
+   * Does the server refuse to show the vessel without a token? Then a token it
+   * accepts is really one of its own. Throws when it cannot tell now.
+   */
+  async refusesAnonymous() {
+    try {
+      const answer = await this.request(PATHS.SELF, { auth: false });
+      const error = statusError(answer, this.now());
+      if (error) throw error;
+    } catch (err) {
+      if (err?.kind === 'unauthorized') return true;
+      if (!['size', 'redirect', 'http'].includes(err?.kind)) throw err;
+    }
+    return false;
+  }
+
   /** One value of the vessel. -> { tree (the leaf), serverNow } */
-  async readPath(path, timeout) {
-    return this.readTree(await this.request(pathUrl(path), { timeout }));
+  async readPath(path, timeout, signal) {
+    return this.readTree(await this.request(pathUrl(path), { timeout, signal }));
   }
 
   readTree(answer) {
@@ -84,19 +107,27 @@ export class SignalKClient {
   }
 
   /**
-   * Asks the server to write a value. Resolves when it took the request (200
-   * done, 202 pending): only a reading back tells the result.
+   * Asks the server to write a value. Resolves when it took the request:
+   * { done } is true when it says it is completed (not only pending). Only a
+   * reading back tells the result.
    */
-  async put(path, value, timeout) {
-    const answer = await this.request(pathUrl(path), { method: 'PUT', body: { value }, timeout });
+  async put(path, value, timeout, signal) {
+    const answer = await this.request(pathUrl(path), {
+      method: 'PUT',
+      body: { value },
+      timeout,
+      signal,
+    });
     const error = statusError(answer, this.now());
     if (error) throw error;
     // A plain handler answers 200 with the real code inside.
-    const code = parseJson(answer.body)?.statusCode;
+    const data = parseJson(answer.body);
+    const code = data?.statusCode;
     const inner = Number.isInteger(code)
       ? statusError({ status: code, headers: {} }, 0)
       : undefined;
     if (inner) throw inner;
+    return { done: answer.status === 200 && data?.state === 'COMPLETED' };
   }
 
   /** Asks for an access, without any token. -> { href } */

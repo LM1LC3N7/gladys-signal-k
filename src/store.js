@@ -4,8 +4,10 @@
 //   - clientId: the random identifier of this integration in access requests;
 //   - refused: the last token refused by the server, as the address and a
 //     salted 16-bit mark only (it says "the same one was refused", it can
-//     never tell the token).
-// No token, no identifier of the boat, no value.
+//     never tell the token);
+//   - boats: the boats already met, their identifiers as salted marks only
+//     (src/identity.js), so that their devices keep their external ids.
+// No token, no identifier of a boat, no value.
 //
 // `load()` tells "no file" (null) and "a file that is not ours" (`corrupt`)
 // from "a file that cannot be read now" (throws). A special file is refused
@@ -59,7 +61,8 @@ export function fileStore(path = STATE_FILE, fs = { lstat, readFile, rename, wri
   };
 }
 
-const markOf = (salt, token) =>
+/** A truncated salted mark of a token: says "the same one", never tells it. */
+export const markOf = (salt, token) =>
   createHash('sha256').update(`${salt}\n${token}`, 'utf8').digest().readUInt16BE(0);
 
 /** The mark of a token refused at an address. */
@@ -73,7 +76,7 @@ export const isRefused = (refused, address, token) =>
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-/** The persisted state, repaired: anything unexpected is dropped. */
+/** The persisted state (but `boats`, see src/identity.js), repaired: anything unexpected is dropped. */
 export function normalizeMemory(raw) {
   const r = raw?.refused;
   const valid =

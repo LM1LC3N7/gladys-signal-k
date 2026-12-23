@@ -35,7 +35,8 @@ src/client.js       the Signal K routes; src/http.js: one bounded exchange, cert
 src/catalog.js      vessel tree -> things and readings (pure); src/convert.js: units
 src/devices.js      things -> Gladys devices and states (pure)
 src/switches.js     one PUT and its reading back; src/access.js: the access request
-src/memory.js       /data (src/store.js): client id, mark of a refused token
+src/identity.js     the key of a boat, kept when its identifiers change (pure)
+src/memory.js       /data (src/store.js): client id, refused token, boats (marks)
 src/config.js       configuration; src/i18n.js: texts; src/constants.js: limits
 test/               helpers (scripted client, virtual clock), kit (HTTP(S) servers)
 ```
@@ -49,6 +50,9 @@ test/               helpers (scripted client, virtual clock), kit (HTTP(S) serve
 - For HTTPS, `agent: false` must stay out of the request: with it Node ignores
   `createConnection` and opens a connection of its own, in clear.
 - A command is one PUT, never sent again. A 401/403 on it never discards the token.
+- "Off" never waits: it replaces an "on" under way and goes out even if the last reading
+  failed. A failure is said; it is never kept to be sent later.
+- Two boats are never merged on a guess: see `src/identity.js`.
 - Decisions on delays use the monotonic clock; the wall clock is for dates only.
 - Never read GPL/AGPL code for this module; copy no text of the specification
   (CC BY-SA).

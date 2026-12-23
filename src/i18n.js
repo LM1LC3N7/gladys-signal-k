@@ -38,6 +38,10 @@ const REASONS = {
     en: 'unexpected answer of the server',
     fr: 'réponse inattendue du serveur',
   },
+  proxy: {
+    en: 'something in front of the Signal K server (a proxy?) asks for its own access, which this integration cannot give; the token was not sent',
+    fr: 'quelque chose devant le serveur Signal K (un proxy ?) demande son propre accès, que cette intégration ne sait pas donner ; le jeton n’a pas été envoyé',
+  },
   not_signalk: {
     en: 'the program at this address is not a Signal K server',
     fr: 'le programme à cette adresse n’est pas un serveur Signal K',
@@ -110,6 +114,24 @@ export const T = {
     en: `The Signal K server${version ? ` ${version}` : ''} answers, but gives no current value: is the boat electronics on?`,
     fr: `Le serveur Signal K${version ? ` ${version}` : ''} répond, mais ne donne aucune valeur actuelle : l’électronique du bateau est-elle allumée ?`,
   }),
+  identityWaiting: {
+    en: 'The server answers. Waiting for the storage of the integration (/data), which says which boat this is: without it, your devices could appear twice.',
+    fr: 'Le serveur répond. En attente du stockage de l’intégration (/data), qui dit de quel bateau il s’agit : sans lui, vos appareils pourraient apparaître en double.',
+  },
+  boat: {
+    question: {
+      en: 'Connected, but the server identifies the boat differently (an MMSI added or removed?). If it is the same boat, click “Same boat as before” to keep your devices. If it is another one, add its devices from the Discovery tab.',
+      fr: 'Connecté, mais le serveur identifie le bateau autrement (un MMSI ajouté ou retiré ?). Si c’est le même bateau, cliquez sur « Même bateau qu’avant » pour garder vos appareils. Si c’en est un autre, ajoutez ses appareils depuis l’onglet Découverte.',
+    },
+    kept: {
+      en: 'Your devices are kept for this boat.',
+      fr: 'Vos appareils sont gardés pour ce bateau.',
+    },
+    nothing: {
+      en: 'Nothing to confirm: this button only serves when the status asks whether it is the same boat.',
+      fr: 'Rien à confirmer : ce bouton ne sert que lorsque le statut demande s’il s’agit du même bateau.',
+    },
+  },
   access: {
     sent: {
       en: 'Request sent. On the server: Security → Access Requests, approve “Gladys Assistant”. Gladys gets the token by itself within the hour.',
@@ -124,8 +146,8 @@ export const T = {
       fr: 'Le serveur a déjà une demande de cette intégration dont la réponse est perdue : refusez-la dans Security → Access Requests, puis cliquez à nouveau.',
     },
     disabled: {
-      en: 'The server does not take access requests: allow device access requests in Security → Settings, or paste a token.',
-      fr: 'Le serveur ne prend pas de demande d’accès : autorisez les demandes des appareils dans Security → Settings, ou collez un jeton.',
+      en: 'The server does not take access requests: tick “Allow New Device Registration” in Security → Settings, or paste a token.',
+      fr: 'Le serveur ne prend pas de demande d’accès : cochez « Allow New Device Registration » dans Security → Settings, ou collez un jeton.',
     },
     unsupported: {
       en: 'The server has no access requests (security turned off, or too old): no token is needed when it is off.',
@@ -169,6 +191,9 @@ export const T = {
     unknown: { en: 'The server does not give this switch now: nothing was sent.' },
     notConnected: { en: 'Not connected to the Signal K server: nothing was sent.' },
     busy: { en: 'A command is already running on this switch: nothing was sent.' },
+    replaced: {
+      en: 'Replaced by a later “Off”: it was cut, without confirmation. Look at the switch itself.',
+    },
     notSent: { en: 'The Signal K server cannot be reached: nothing was sent.' },
     noRight: {
       en: 'The server refused the command: the access must allow writing (request it again with the switches option on).',

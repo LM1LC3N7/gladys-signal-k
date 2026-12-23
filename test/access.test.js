@@ -119,6 +119,7 @@ test('denied, forgotten or never answered: said once, no more polling', async ()
   for (const [answer, text] of [
     [{ state: 'denied' }, /was denied/],
     [status(404), /no longer known/],
+    [status(500), /no longer known/],
     [undefined, /within the hour/],
   ]) {
     const h = await locked();
@@ -132,6 +133,83 @@ test('denied, forgotten or never answered: said once, no more polling', async ()
     assert.equal(h.server.count('pollAccess'), polls);
     await h.app.stop();
   }
+});
+
+test('forgotten by a restarted server (500): a click asks again at once', async () => {
+  const h = await locked();
+  await click(h);
+  h.server.on.pollAccess = status(500);
+  await h.clock.advance(11 * SECOND);
+  assert.equal(h.server.count('pollAccess'), 1);
+  assert.match((await click(h)).en, /Request sent/);
+  assert.equal(h.server.count('requestAccess'), 2);
+  // One error now and then is not a request forgotten.
+  let n = 0;
+  h.server.on.pollAccess = () => {
+    n += 1;
+    return n % 3 === 0 ? { state: 'pending' } : status(500);
+  };
+  await h.clock.advance(5 * MINUTE);
+  assert.ok(n > 20, `${n} polls`);
+  // Three in a row: forgotten, long before the hour.
+  h.server.on.pollAccess = { state: 'pending' };
+  await h.clock.advance(10 * SECOND);
+  h.server.on.pollAccess = status(500);
+  const polls = h.server.count('pollAccess');
+  await h.clock.advance(5 * MINUTE);
+  assert.equal(h.server.count('pollAccess'), polls + 3);
+  assert.match(lastStatus(h.gladys).message.en, /no longer known/);
+  await h.app.stop();
+});
+
+test('approved while the configuration is read: the new token stays, the rest is read', async () => {
+  const h = await locked();
+  await click(h);
+  const gate = deferred();
+  const getConfig = h.gladys.getConfig.bind(h.gladys);
+  h.gladys.getConfig = () => gate.promise;
+  const old = { ...CONFIG, position: '2' };
+  h.app.startFromGladys();
+  h.server.on.pollAccess = { state: 'approved', token: TOKEN };
+  await h.clock.advance(11 * SECOND);
+  await tick();
+  assert.equal(lastStatus(h.gladys).connected, true);
+  h.gladys.getConfig = async () => ({ ...(await getConfig()), position: '2' });
+  gate.resolve(old);
+  await h.clock.advance(MINUTE);
+  await tick();
+  assert.equal(lastStatus(h.gladys).connected, true);
+  assert.equal(h.server.calls.at(-1).token, TOKEN);
+  assert.ok(JSON.stringify(h.gladys.fake.discoveredDevices).includes(':position:'));
+  await h.app.stop();
+});
+
+test('a configuration read before the token was stored does not bring the old one back', async () => {
+  let fail = true;
+  const h = await locked();
+  const setConfig = h.gladys.setConfig.bind(h.gladys);
+  h.gladys.setConfig = async (c) => {
+    if (fail) throw new Error('offline');
+    return setConfig(c);
+  };
+  await click(h);
+  h.server.on.pollAccess = { state: 'approved', token: TOKEN };
+  await h.clock.advance(11 * SECOND);
+  await tick();
+  const gate = deferred();
+  const getConfig = h.gladys.getConfig.bind(h.gladys);
+  h.gladys.getConfig = () => gate.promise;
+  h.app.startFromGladys();
+  fail = false;
+  await h.clock.advance(31 * SECOND);
+  await tick();
+  h.gladys.getConfig = getConfig;
+  gate.resolve({ ...CONFIG });
+  await h.clock.advance(2 * MINUTE);
+  await tick();
+  assert.equal(lastStatus(h.gladys).connected, true);
+  assert.equal(h.server.calls.at(-1).token, TOKEN);
+  await h.app.stop();
 });
 
 test('a poll that fails is tried again, a Retry-After is obeyed', async () => {

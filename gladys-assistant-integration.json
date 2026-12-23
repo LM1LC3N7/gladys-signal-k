@@ -208,6 +208,18 @@
         "fr": "Envoie une demande d'accès à l'adresse enregistrée. Approuvez-la sur le serveur (Security → Access Requests) dans l'heure : le jeton arrive ensuite tout seul."
       },
       "timeout_seconds": 20
+    },
+    {
+      "key": "same_boat",
+      "label": {
+        "en": "Same boat as before",
+        "fr": "Même bateau qu'avant"
+      },
+      "description": {
+        "en": "Only when the status asks: keeps your devices if the server now identifies the same boat differently (an MMSI added or removed).",
+        "fr": "Seulement quand le statut le demande : garde vos appareils si le serveur identifie autrement le même bateau (un MMSI ajouté ou retiré)."
+      },
+      "timeout_seconds": 20
     }
   ]
 }

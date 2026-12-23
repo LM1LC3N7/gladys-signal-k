@@ -19,7 +19,10 @@ the notes of the version's GitHub Release.
   is not sent again by itself.
 - HTTPS with a self-signed certificate, by its fingerprint.
 - Option, off by default: the position of the boat, rounded.
-- Option, off by default: the writable switches, as an Off / On list.
+- Option, off by default: the writable switches, as an Off / On list. Off is sent at
+  once, in place of an On still waiting; it is never kept to be sent later.
+- The devices are kept when the server changes the identifier of the boat (MMSI added,
+  uuid removed); a button confirms it when it is not certain.
 - A button to test the connection.
 
 [Unreleased]: https://github.com/LM1LC3N7/gladys-signal-k/commits/main

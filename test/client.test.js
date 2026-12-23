@@ -37,9 +37,13 @@ test('discovery: without the token; another program is told apart', async (t) =>
   const server = await start(t, routes);
   assert.deepEqual(await client(server).discover(), { version: '2.38.0' });
   assert.equal(server.requests[0].headers.authorization, undefined);
-  for (const answer of [{ hello: 1 }, reply(200, '<html>'), reply(404, 'no'), reply(401, 'no')]) {
+  for (const answer of [{ hello: 1 }, reply(200, '<html>'), reply(404, 'no')]) {
     server.routes['GET /signalk'] = answer;
     await assert.rejects(client(server).discover(), kind('not_signalk'));
+  }
+  for (const status of [401, 403]) {
+    server.routes['GET /signalk'] = reply(status, 'no');
+    await assert.rejects(client(server).discover(), kind('proxy', { status }));
   }
   server.routes['GET /signalk'] = reply(503, '', { 'Retry-After': '120' });
   await assert.rejects(client(server).discover(), kind('unavailable', { retryAfter: 120_000 }));
@@ -76,6 +80,21 @@ test('the errors of the vessel route, whatever the type of the body', async (t) 
     server.routes[SELF] = answer;
     await assert.rejects(client(server).readSelf(), kind(expected, extra));
   }
+});
+
+test('does the server refuse a reading without a token?', async (t) => {
+  const server = await start(t, {});
+  for (const [answer, refuses] of [
+    [reply(401, ''), true],
+    [reply(200, '{"uuid":"u"}', JSON_TYPE), false],
+    [reply(404, ''), false],
+  ]) {
+    server.routes[SELF] = answer;
+    assert.equal(await client(server).refusesAnonymous(), refuses);
+    assert.equal(server.requests.at(-1).headers.authorization, undefined);
+  }
+  server.routes[SELF] = reply(503, '');
+  await assert.rejects(client(server).refusesAnonymous(), kind('unavailable'));
 });
 
 test('a redirect is never followed, the token stays here', async (t) => {
@@ -160,7 +179,9 @@ test('HTTPS: an impostor receives not one byte, its forged answer is not read', 
 test('PUT: the value typed as given, one request, the inner code read', async (t) => {
   const path = 'PUT /signalk/v1/api/vessels/self/electrical/switches/bank/10/1/state';
   const server = await start(t, { [path]: reply(202, '{"state":"PENDING"}', JSON_TYPE) });
-  await client(server).put('electrical.switches.bank.10.1.state', 1, 1000);
+  const put = (signal) =>
+    client(server).put('electrical.switches.bank.10.1.state', 1, 1000, signal);
+  assert.deepEqual(await put(), { done: false });
   assert.equal(server.requests.length, 1);
   assert.equal(String(server.requests[0].body), '{"value":1}');
   for (const [answer, status] of [
@@ -175,6 +196,13 @@ test('PUT: the value typed as given, one request, the inner code read', async (t
       (err) => err.status === status,
     );
   }
+  server.routes[path] = reply(200, '{"state":"COMPLETED","statusCode":200}', JSON_TYPE);
+  assert.deepEqual(await put(), { done: true });
+  server.routes[path] = 'silent';
+  const controller = new AbortController();
+  const pending = put(controller.signal);
+  setTimeout(() => controller.abort(), 20);
+  await assert.rejects(pending, kind('aborted'));
 });
 
 test('access request: no token sent, only a path of ours is polled', async (t) => {

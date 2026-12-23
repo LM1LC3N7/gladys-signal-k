@@ -327,13 +327,14 @@ function switchThings(tree, serverNow) {
 export const readSwitch = (leaf, serverNow) =>
   isLeaf(leaf) && isCurrent(leaf, serverNow, FRESHNESS.EVENT) ? switchState(leaf.value) : null;
 
-/** The identifier of the vessel (never logged), or null. */
-export function vesselId(tree) {
-  for (const value of [tree.uuid, tree.mmsi]) {
+/** The identifiers of the vessel (never logged): { uuid, mmsi }, or null without any. */
+export function vesselIds(tree) {
+  const idOf = (value) => {
     if (typeof value === 'string' && value.length > 0 && value.length <= 200) return value;
-    if (Number.isSafeInteger(value) && value > 0) return String(value);
-  }
-  return null;
+    return Number.isSafeInteger(value) && value > 0 ? String(value) : null;
+  };
+  const ids = { uuid: idOf(tree.uuid), mmsi: idOf(tree.mmsi) };
+  return ids.uuid === null && ids.mmsi === null ? null : ids;
 }
 
 /** Everything shown in Gladys, in a fixed order, at most LIMITS.DEVICES things. */

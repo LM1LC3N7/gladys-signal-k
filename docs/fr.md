@@ -7,8 +7,9 @@ réservoirs, moteurs, pièces. Le serveur rassemble les instruments (NMEA 0183, 
 réseau local, par son interface HTTP.
 
 > Cette intégration n'a jamais été testée sur un vrai bateau : elle est écrite
-> d'après la documentation officielle et essayée avec de faux serveurs locaux et le
-> serveur de démonstration public du projet. Ne l'utilisez ni pour naviguer, ni comme
+> d'après la documentation officielle ; la demande d'accès, la lecture et les commandes
+> ont été essayées sur un vrai serveur Signal K (2.38.2) avec des interrupteurs de test.
+> Ne l'utilisez ni pour naviguer, ni comme
 > alarme de sécurité (cale, mouillage, incendie). Vos retours sont les bienvenus.
 
 ## Ce que vous obtenez
@@ -76,8 +77,12 @@ est actuelle, **injoignable** quand aucune ne l'est, ou quand le serveur ne rép
 5. En quelques secondes l'intégration reçoit le jeton et le range dans sa
    configuration.
 
-Un clic envoie une demande. L'intégration attend votre accord pendant une heure. Si
-Gladys redémarre entre-temps, ou si le serveur dit avoir déjà une demande, refusez
+Si le serveur dit qu'il ne prend pas les demandes d'accès, cochez-y **Allow New Device
+Registration** dans **Security → Settings**.
+
+Un clic envoie une demande. L'intégration attend votre accord pendant une heure. Un
+serveur Signal K qui redémarre oublie les demandes : le statut le dit, cliquez à
+nouveau. Si Gladys redémarre entre-temps, ou si le serveur dit avoir déjà une demande, refusez
 l'ancienne sur le serveur et cliquez à nouveau. Vous pouvez aussi coller un jeton créé
 sur le serveur dans le champ **Jeton d'accès**.
 
@@ -99,7 +104,9 @@ bouton de test pour l'essayer encore une fois.
   pas saisi la nouvelle.
 - **Lecture** : toutes les 30 secondes, minute (par défaut), 5 ou 15 minutes. Le bateau
   entier est lu en une fois ; seules les valeurs qui ont changé sont publiées (une
-  valeur inchangée l'est à nouveau une fois par heure).
+  valeur inchangée l'est à nouveau une fois par heure). Sur un très grand bateau, au plus
+  120 valeurs vont à Gladys par lecture et 240 par minute : d'abord celles qui ont changé,
+  les autres aux lectures suivantes.
 - **Position du bateau** : non lue par défaut ; sinon arrondie à environ 10 m, 100 m ou
   1 km.
 - **Commander les interrupteurs** : désactivé par défaut.
@@ -124,6 +131,14 @@ Une commande part une seule fois. L'intégration relit ensuite l'interrupteur pe
   Elle n'est pas renvoyée toute seule. L'interrupteur est relu une fois 5 secondes plus
   tard. Regardez l'interrupteur lui-même.
 
+**Off est prioritaire.** Il part tout de suite, même si un `On` attend encore sa
+confirmation (il le remplace), et même si la dernière lecture a échoué ; `On` est refusé
+dans ces cas. Si `Off` n'atteint pas le serveur, l'erreur le dit, et il n'est pas gardé
+pour plus tard : une pompe de cale arrêtée des heures après votre clic pourrait être
+dangereuse. Si le serveur exécute le `On` remplacé après le `Off`, la relecture faite 5
+secondes plus tard le montre. Juste après un redémarrage, le bateau doit être lu une fois
+avant une commande.
+
 ## Vie privée
 
 - La position du bateau est une donnée personnelle : désactivée par défaut, arrondie
@@ -132,6 +147,10 @@ Une commande part une seule fois. L'intégration relit ensuite l'interrupteur pe
   reste du bateau, mais pas utilisée.
 - Le jeton est gardé par Gladys dans sa base, et envoyé seulement à votre serveur. Il
   n'est écrit ni dans les journaux ni dans le stockage de l'intégration.
+- Ce stockage contient, pour les 10 derniers bateaux lus, l'adresse du serveur et des
+  condensés salés de leurs identifiants, pour les reconnaître. Un MMSI est un nombre
+  court : ce condensé le cache d'un coup d'œil, pas de quelqu'un qui copierait le fichier
+  et essaierait tous les nombres.
 - En `http` simple, le jeton et les valeurs traversent votre réseau, lisibles par les
   autres machines. Gardez le serveur sur votre réseau local, ou passez en HTTPS.
 - Tout reste local : rien n'est envoyé sur Internet.
@@ -148,8 +167,14 @@ le serveur demande, une heure au plus.
 
 ## Bon à savoir
 
-- L'identité des appareils vient de l'identifiant du bateau (un condensé de son `uuid`,
-  sinon `mmsi`) : une autre adresse du même serveur garde les mêmes appareils.
+- L'identité des appareils vient du premier identifiant connu du bateau (un condensé de
+  son `uuid`, sinon `mmsi`) : une autre adresse du même serveur garde les mêmes appareils.
+- Enregistrer un MMSI dans un serveur Signal K supprime son `uuid`. Saisissez-le avant
+  d'ajouter les appareils si vous le pouvez. Sinon l'intégration reconnaît le bateau quand
+  le serveur exige un jeton et accepte le même qu'avant. Si elle ne peut pas en être sûre,
+  le statut pose la question : cliquez sur **Même bateau qu'avant** pour garder vos
+  appareils, ou ajoutez les nouveaux si c'est un autre bateau. Deux bateaux ne sont pas
+  réunis sans cette preuve ou votre clic.
 - Plusieurs sources pour une valeur : celle que le serveur préfère est utilisée.
 - Non montrés : heures moteur et autres compteurs à vie, alarmes, routes, autres
   navires.

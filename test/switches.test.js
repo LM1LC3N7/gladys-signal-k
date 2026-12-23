@@ -2,6 +2,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { SwitchCommands } from '../src/switches.js';
+import { settle, testClock } from './kit/clock.mjs';
 import { SWITCH_PATH, deferred, failure, status } from './helpers/boat.js';
 import { CONFIG, D, MINUTE, SECOND, create, setup, tick } from './helpers/app.js';
 
@@ -120,18 +122,175 @@ test('done although the answer was lost: a success', async () => {
   await h.app.stop();
 });
 
-test('two commands on one switch: the second is refused, not queued', async () => {
+test('two commands on one switch: a second "on" is refused, not queued', async () => {
   const h = await ready();
   const gate = deferred();
   h.server.on.put = () => gate.promise;
   const [, feature] = h.find(LIGHT);
   const first = h.app.setValue(feature, 'on');
-  await assert.rejects(h.app.setValue(feature, 'off'), /already running/);
+  await assert.rejects(h.app.setValue(feature, 'on'), /already running/);
   h.server.values[SWITCH_PATH] = 1;
-  gate.resolve();
+  gate.resolve({ done: false });
   await first;
   assert.equal(h.server.count('put'), 1);
   await h.app.stop();
+});
+
+const puts = (h) => h.server.calls.filter((c) => c.name === 'put').map((c) => c.args[1]);
+
+test('"off" while an "on" waits: sent at once, the "on" says nothing more', async () => {
+  for (const phase of ['put', 'readPath']) {
+    const h = await ready();
+    const gate = deferred();
+    h.server.on[phase] = () => gate.promise;
+    const [, feature] = h.find(LIGHT);
+    const on = h.app.setValue(feature, 'on');
+    on.catch(() => {});
+    await tick();
+    const before = h.clock.elapsed;
+    h.server.on = {};
+    const off = h.app.setValue(feature, 'off');
+    await assert.rejects(on, /Replaced by a later/);
+    await off;
+    assert.ok(h.clock.elapsed - before < 100, 'no wait');
+    assert.deepEqual(puts(h), [1, 0]);
+    // The late answer of the "on": it said the switch was on.
+    gate.resolve({ tree: { value: 1, timestamp: new Date(h.server.wall()).toISOString() } });
+    await tick();
+    assert.equal(states(h).at(-1), 'off');
+    // Another command is accepted again.
+    assert.equal((await h.command('on')).ok, true);
+    await h.app.stop();
+    assert.equal(h.clock.pending, 0);
+  }
+});
+
+test('"off" cuts the wait between two readings of an "on"', async () => {
+  const h = await ready();
+  h.server.on.put = () => ({ done: false });
+  const [, feature] = h.find(LIGHT);
+  const on = assert.rejects(h.app.setValue(feature, 'on'), /Replaced by a later/);
+  await tick();
+  await h.app.setValue(feature, 'off');
+  await on;
+  assert.deepEqual(puts(h), [1, 0]);
+  await h.app.stop();
+  assert.equal(h.clock.pending, 0);
+});
+
+test('an "on" the server carries out after the "off": shown 5 s later', async () => {
+  const h = await ready();
+  h.server.on.put = failure('timeout', { maySent: true });
+  assert.match((await h.command('on')).error, /without confirmation/);
+  h.server.on = {};
+  const [, feature] = h.find(LIGHT);
+  await h.app.setValue(feature, 'off');
+  h.server.values[SWITCH_PATH] = 1;
+  await h.clock.advance(6 * SECOND);
+  await tick();
+  assert.equal(states(h).at(-1), 'on');
+  assert.deepEqual(puts(h), [1, 0], 'nothing sent again');
+  await h.app.stop();
+});
+
+test('server lost: "off" is tried and its failure seen, never sent later', async () => {
+  const h = await ready();
+  h.server.on.readSelf = failure('network');
+  h.server.on.discover = failure('network');
+  h.server.on.put = failure('network', { maySent: false });
+  await h.clock.advance(MINUTE + SECOND);
+  assert.match((await h.command('off')).error, /cannot be reached: nothing was sent/);
+  assert.match((await h.command('on')).error, /Not connected/);
+  assert.deepEqual(puts(h), [0]);
+  h.server.on = {};
+  await h.clock.advance(10 * MINUTE);
+  assert.deepEqual(puts(h), [0], 'not kept for later');
+  await h.app.stop();
+});
+
+test('last reading failed, server back: "off" goes through and the boat is read soon', async () => {
+  const h = await ready();
+  h.server.values[SWITCH_PATH] = 1;
+  h.server.on.readSelf = status(503);
+  // Later and later: 5 minutes between two tries.
+  await h.clock.advance(20 * MINUTE);
+  h.server.on = {};
+  const { error, ok } = await h.command('off');
+  assert.equal(ok, true, error);
+  await h.clock.advance(11 * SECOND);
+  await tick();
+  assert.equal(h.gladys.fake.connectionStatus.connected, true);
+  await h.app.stop();
+});
+
+test('"off" during a pause asked by the server: sent, but no reading before its end', async () => {
+  const h = await ready();
+  h.server.on.readSelf = status(429, { retryAfter: 20 * MINUTE });
+  await h.clock.advance(MINUTE + SECOND);
+  h.server.on = {};
+  const reads = h.server.count('readSelf');
+  assert.equal((await h.command('off')).ok, true);
+  await h.clock.advance(15 * MINUTE);
+  assert.equal(h.server.count('readSelf'), reads);
+  await h.app.stop();
+});
+
+test('token refused: "off" is still tried, "on" is not', async () => {
+  const h = await ready({ ...ON, token: 'test-token-one' });
+  h.server.on.readSelf = status(401);
+  h.server.on.put = status(401);
+  await h.clock.advance(MINUTE + SECOND);
+  assert.match((await h.command('on')).error, /Not connected/);
+  assert.match((await h.command('off')).error, /allow writing/);
+  assert.deepEqual(puts(h), [0]);
+  await h.app.stop();
+});
+
+test('just restarted, first reading failed: "off" reads the boat, then goes', async () => {
+  const first = await ready();
+  const { devices } = first.gladys;
+  await first.app.stop();
+  const start = async (answer) => {
+    const h = await setup({
+      config: ON,
+      devices: structuredClone(devices),
+      prepare: ({ server }) => (server.on.readSelf = answer),
+    });
+    const feature = { external_id: `${LIGHT}:state` };
+    return { h, run: (value) => h.app.setValue(feature, value) };
+  };
+  let { h, run } = await start(status(503));
+  await assert.rejects(run('on'), /Not connected/);
+  await assert.rejects(run('off'), /Not connected/);
+  assert.equal(h.server.count('put'), 0);
+  h.server.on = {};
+  await run('off');
+  assert.deepEqual(puts(h), [0]);
+  await h.app.stop();
+
+  ({ h, run } = await start(() => new Promise(() => {})));
+  const waiting = assert.rejects(run('off'), /Not connected/);
+  await h.clock.advance(2 * SECOND);
+  await waiting;
+  await h.app.stop();
+  assert.equal(h.clock.pending, 0);
+});
+
+test('completed on a switch already there, its date old: a success; pending: not', async () => {
+  for (const [done, expected] of [
+    [true, true],
+    [false, undefined],
+  ]) {
+    const h = await ready();
+    h.server.on.put = () => ({ done });
+    h.server.on.readPath = () => ({
+      tree: { value: 1, timestamp: new Date(h.server.wall() - 120 * MINUTE).toISOString() },
+      serverNow: h.server.wall(),
+    });
+    assert.equal((await h.command('on')).ok, expected);
+    assert.equal((await h.command('off')).ok, undefined, 'the other state is never a success');
+    await h.app.stop();
+  }
 });
 
 test('a reading of the boat older than a command does not undo it', async () => {
@@ -156,4 +315,32 @@ test('stop() or another server during a command: it ends, nothing goes on', asyn
   await h.app.stop();
   await running;
   assert.equal(h.clock.pending, 0);
+});
+
+test('a reading that ends after its command was replaced is not passed on', async () => {
+  const clock = testClock();
+  const gate = deferred();
+  const seen = [];
+  const commands = new SwitchCommands({
+    monotonic: clock.monotonic,
+    timers: clock.timers,
+    logger: { warn() {} },
+    onRead: (path, tree) => seen.push(tree.value),
+  });
+  const read = (value) => ({
+    tree: { value, timestamp: new Date(clock.now()).toISOString() },
+    serverNow: clock.now(),
+  });
+  // This client ignores the abort.
+  const client = { put: async () => ({ done: true }), readPath: () => gate.promise };
+  const item = { path: 'a.state', boolean: true };
+  const on = assert.rejects(commands.run(client, item, 'on'), /Replaced/);
+  await settle();
+  const off = commands.run({ ...client, readPath: async () => read(false) }, item, 'off');
+  await off;
+  gate.resolve(read(true));
+  await on;
+  assert.deepEqual(seen, [false]);
+  commands.reset();
+  assert.equal(clock.pending, 0);
 });

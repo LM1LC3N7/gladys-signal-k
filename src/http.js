@@ -18,6 +18,7 @@ import tls from 'node:tls';
  * - `redirect`: 3xx, never followed;
  * - `unauthorized` (401, 403), `rate_limited` (429), `unavailable` (5xx),
  *   `http` (any other status): `status`, `retryAfter` in ms when given;
+ * - `proxy`: 401 or 403 where Signal K asks nothing (src/client.js);
  * - `not_signalk`, `bad_response`: not the expected answer.
  * `maySent`: the request may have reached the server.
  */

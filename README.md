@@ -6,7 +6,7 @@ devices: navigation, weather, batteries, solar, chargers, tanks, engines, rooms;
 position and switches as options, off by default. Local network only.
 **Unofficial integration, not affiliated with the Signal K project. Never tested on
 a real boat** (fake servers written from the official documentation, public demo
-server). Not for navigation nor safety alarms.
+server, a real Signal K server 2.38.2 with test switches). Not for navigation nor safety alarms.
 
 User documentation: [docs/en.md](docs/en.md) · [docs/fr.md](docs/fr.md).
 
@@ -21,7 +21,8 @@ Gladys ⇄ SDK ⇄ src/app.js (SignalKApp)   pace, statuses, badges, publication
                  ├─ src/devices.js        things -> devices and states (pure)
                  ├─ src/switches.js       one PUT, then a reading back
                  ├─ src/access.js         the access request
-                 └─ src/memory.js         /data: client id, mark of a refused token
+                 ├─ src/identity.js       which boat is it? (pure)
+                 └─ src/memory.js         /data: client id, refused token, boats (marks)
                       └─ src/store.js
 ```
 
@@ -36,10 +37,13 @@ Gladys ⇄ SDK ⇄ src/app.js (SignalKApp)   pace, statuses, badges, publication
   401/403 on the vessel route stops the readings; a truncated salted mark of the token
   in `/data` keeps it from being sent again after a restart. A refused command never
   discards it.
-- **Commands**: one `PUT`, 3.4 s with the reading back, never sent again.
+- **Commands**: one `PUT`, 3.4 s with the reading back, never sent again. "Off" goes out
+  at once, in place of an "on" under way and whatever the last reading said.
 - **Bounds**: 4 MiB for the vessel, 64 KiB otherwise, 100 devices, 120 states per
-  reading and 240 per minute, with rotation.
-- **Identity**: `<kind>:<12 hex digits of sha256(uuid or mmsi)>-<Signal K key>`.
+  reading and 240 per minute, the changed ones first.
+- **Identity**: `<kind>:<12 hex digits of sha256(uuid or mmsi)>-<Signal K key>`, from the
+  first identifier known. The identifiers seen since are kept as salted marks in `/data`;
+  a boat is recognised by its uuid (its MMSI without one), by the token proof, or by the user (a button).
 
 ## Development
 

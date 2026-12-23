@@ -9,20 +9,24 @@
 // - Only current values are published (src/catalog.js); a device without any
 //   shows it on its transport badge.
 // - The last answer is kept: an option, a device just created or Gladys coming
-//   back publish from it, never with a new reading.
+//   back publish from it, never with a new reading. Badges and status tell what
+//   was current when it was read; values are published only if still current.
+// - "Off" always goes out, whatever the last reading said. It is never kept to be
+//   sent later.
 //
 // Time: `monotonic` paces everything; the wall clock is only the fallback for a
 // server without a Date header. One timer per flow, all cleared by stop().
 // -----------------------------------------------------------------------------
 
 import { AccessRequest } from './access.js';
-import { at, readVessel, vesselId } from './catalog.js';
+import { at, readVessel, vesselIds } from './catalog.js';
 import { SignalKClient } from './client.js';
 import { addressText, normalizeConfig, sameTarget } from './config.js';
 import { INTERVALS, LIMITS, TIMEOUTS } from './constants.js';
-import { buildDevice, buildStates, mergeDevice, thingIds, vesselKey } from './devices.js';
+import { buildDevice, buildStates, mergeDevice, thingIds } from './devices.js';
 import { SignalKError } from './http.js';
 import { T } from './i18n.js';
+import { createdKeys, knownKey, learn, newKey, readWith, suspectOf } from './identity.js';
 import { Memory } from './memory.js';
 import { fileStore } from './store.js';
 import { SwitchCommands } from './switches.js';
@@ -35,6 +39,9 @@ const defaultTimers = {
 };
 
 const backoff = (failures, min, max) => Math.min(max, min * 2 ** Math.min(20, failures - 1));
+
+/** Has a thing a current value? */
+const isLive = (thing) => [...thing.features.values()].some((r) => r.reading !== null);
 
 /** The things shown only while their option is on. */
 const OPTIONAL_KINDS = { position: 'positionDecimals', switch: 'switches' };
@@ -79,12 +86,17 @@ export class SignalKApp {
     this.failures = 0;
     this.configFailures = 0;
     this.configTimer = null;
+    /** The configuration was asked and not received yet. */
+    this.configOwed = false;
     this.readTimer = null;
     this.tokenTimer = null;
     /** A granted token Gladys has not stored yet. */
     this.unsavedToken = null;
+    /** Tokens stored so far. */
+    this.tokensSaved = 0;
     this.sent = [];
-    this.offset = 0;
+    /** The last states sent: external id -> { value, at (monotonic) }. */
+    this.published = new Map();
     this.status = {
       key: null,
       connected: false,
@@ -106,9 +118,12 @@ export class SignalKApp {
     this.memory.start();
     // Gladys may have lost what was published while away.
     this.gladys.forgetPublishedStates?.();
+    this.published.clear();
     this.transports.clear();
     this.discovered = null;
     this.status.resend = true;
+    this.configOwed = true;
+    const { tokensSaved } = this;
     let raw;
     try {
       raw = await this.gladys.getConfig();
@@ -123,15 +138,26 @@ export class SignalKApp {
       this.logger.warn(`Configuration unreadable (${err?.message ?? err})`);
       // A server already read goes on: its status says more.
       if (!this.target) this.setStatus('config', false, T.configUnreadable(delay));
-      this.configTimer = this.timers.setTimeout(() => {
-        this.configTimer = null;
-        if (gen === this.gen && !this.stopped) this.startFromGladys();
-      }, delay);
+      this.readConfigLater(delay);
       return;
     }
     if (gen !== this.gen || this.stopped) return;
+    if (tokensSaved !== this.tokensSaved) {
+      // Maybe read before a token was stored: it would bring the old one back.
+      await this.startFromGladys();
+      return;
+    }
     this.configFailures = 0;
+    this.configOwed = false;
     await this.apply(raw);
+  }
+
+  readConfigLater(delay) {
+    this.clearTimer('configTimer');
+    this.configTimer = this.timers.setTimeout(() => {
+      this.configTimer = null;
+      if (!this.stopped) this.startFromGladys();
+    }, delay);
   }
 
   /** The configuration saved by the user. */
@@ -140,6 +166,7 @@ export class SignalKApp {
     this.gen += 1;
     this.clearTimer('configTimer');
     this.configFailures = 0;
+    this.configOwed = false;
     this.memory.start();
     await this.apply(raw);
   }
@@ -153,7 +180,7 @@ export class SignalKApp {
       this.closeTarget();
       this.setStatus(`config:${config.error}`, false, T.config[config.error]);
       await this.publishDiscovery();
-      await this.publishTransports([]);
+      await this.publishTransports();
       return;
     }
     if (!this.target || !sameTarget(previous, config)) {
@@ -235,25 +262,34 @@ export class SignalKApp {
     this.clearTimer('readTimer');
   }
 
-  scheduleRead(delay) {
+  scheduleRead(delay, options) {
     this.clearTimer('readTimer');
     if (this.stopped || !this.target) return;
     this.readTimer = this.timers.setTimeout(
       () => {
         this.readTimer = null;
-        this.read();
+        const { target, reading } = this;
+        if (!reading) {
+          this.read(options);
+          return;
+        }
+        // Gladys is slow to take the last answer: read once it is done.
+        reading.then(() => {
+          if (target === this.target && this.readTimer === null) this.scheduleRead(0, options);
+        });
       },
       Math.max(0, delay),
     );
   }
 
   onMemoryReady() {
-    if (this.target && !this.reading && this.readTimer === null) this.read();
+    const waited = this.readTimer === null || this.status.key === 'identity';
+    if (this.target && !this.reading && waited) this.read();
   }
 
   /**
-   * Reads the server, one reading at a time. `asked`: by the test button, which
-   * may send a refused token once more.
+   * Reads the server, one reading at a time. `asked`: by the user (test button,
+   * "Off"), who may send a refused token once more.
    */
   read({ asked = false } = {}) {
     const { target, config } = this;
@@ -287,15 +323,59 @@ export class SignalKApp {
       }
       const answer = await target.client.readSelf();
       if (target !== this.target) return;
-      const id = vesselId(answer.tree);
-      if (id === null) throw new SignalKError('no_identity', 'no identifier of the boat');
-      this.onAnswer(target, answer, vesselKey(id), startedAt);
+      const ids = vesselIds(answer.tree);
+      if (ids === null) throw new SignalKError('no_identity', 'no identifier of the boat');
+      const vessel = await this.identify(target, ids);
+      if (target !== this.target) return;
+      if (vessel === null) {
+        this.setStatus('identity', false, T.identityWaiting);
+        this.scheduleRead(startedAt + this.config.intervalMs - this.monotonic());
+        return;
+      }
+      this.onAnswer(target, answer, vessel, startedAt);
     } catch (err) {
       if (target !== this.target) return;
       await this.onReadError(target, err);
       return;
     }
     await this.show();
+  }
+
+  /** The key of the boat just read (src/identity.js), or null: /data must tell. */
+  async identify(target, ids) {
+    const { memory } = this;
+    const address = addressText(this.config.address);
+    const { token } = this.config;
+    const created = createdKeys(this.gladys.devices);
+    if (!memory.ready) {
+      // Unreadable is not empty: no other identity while devices exist.
+      return created.size === 0 || created.has(newKey(ids)) ? newKey(ids) : null;
+    }
+    let key = knownKey(memory.boats, ids, { address, created });
+    let maybe = null;
+    if (key === null) {
+      const suspect = suspectOf(memory.boats, ids, address);
+      // The proof that it is the same server: it demands a token, and takes the
+      // very one that read this boat.
+      const proven =
+        suspect?.silent &&
+        readWith(suspect.entry, token) &&
+        (await target.client.refusesAnonymous());
+      if (target !== this.target) return null;
+      key = proven ? suspect.entry.key : newKey(ids);
+      maybe = suspect?.entry.key ?? null;
+    }
+    memory.keepBoats(learn(memory.boats, key, ids, { address, token, maybe }));
+    return key;
+  }
+
+  /** Is it the boat of the devices in Gladys? Its former entry when unsure, or null. */
+  formerBoat() {
+    const { boats } = this.memory;
+    const created = createdKeys(this.gladys.devices);
+    const { maybe } = boats.find((e) => e.key === this.vessel) ?? {};
+    if (!maybe || !created.has(maybe) || created.has(this.vessel)) return null;
+    return boats.find((e) => e.key === maybe) ?? null;
   }
 
   onAnswer(target, { tree, serverNow }, vessel, startedAt) {
@@ -348,7 +428,7 @@ export class SignalKApp {
       }
       this.scheduleRead(delay);
     }
-    await this.publishTransports([]);
+    await this.publishTransports();
   }
 
   showRefused() {
@@ -368,13 +448,27 @@ export class SignalKApp {
     return this.snapshot.serverNow + (this.monotonic() - this.snapshot.at);
   }
 
-  things() {
+  /** What the last answer holds, its values judged now (or at `serverNow`). */
+  things(serverNow = this.snapshot && this.serverNow()) {
     if (!this.snapshot) return [];
     return readVessel(this.snapshot.tree, {
-      serverNow: this.serverNow(),
+      serverNow,
       positionDecimals: this.config.positionDecimals,
       switches: this.config.switches,
     });
+  }
+
+  /**
+   * The devices with a current value, as far as the last answer tells: at the
+   * time of that answer, or now for a switch read since.
+   */
+  liveDevices() {
+    if (!this.snapshot) return new Set();
+    return new Set(
+      [...this.things(this.snapshot.serverNow), ...this.things()]
+        .filter(isLive)
+        .map((thing) => thingIds(this.gladys, this.vessel, thing).device),
+    );
   }
 
   /** The last answer -> devices, states, badges and status. */
@@ -391,17 +485,18 @@ export class SignalKApp {
       }
     }
     if (this.reachable) {
-      const current = things.some((x) => [...x.features.values()].some((r) => r.reading !== null));
+      const current = this.liveDevices().size > 0;
       const { version } = this.target;
       const count = this.shownDevices().length;
-      if (current) this.setStatus(`ok:${version}:${count}`, true, T.ok(version, count));
+      if (this.formerBoat()) this.setStatus(`boat:${current}`, current, T.boat.question);
+      else if (current) this.setStatus(`ok:${version}:${count}`, true, T.ok(version, count));
       else this.setStatus(`empty:${version}`, false, T.nothingCurrent(version));
     } else {
       this.showStatusAgain();
     }
     await this.publishDiscovery();
     await this.publishStates(things);
-    await this.publishTransports(things);
+    await this.publishTransports();
   }
 
   /** The devices seen, without those of an option turned off. */
@@ -436,36 +531,48 @@ export class SignalKApp {
     return Math.min(LIMITS.STATES_PER_ROUND, LIMITS.STATES_PER_MINUTE - used);
   }
 
-  /** The known readings of the created devices; a large boat takes turns. */
+  /**
+   * The readings of the created devices that Gladys lacks: the changed ones
+   * first (the longest unsent before), then those not repeated for an hour.
+   */
   async publishStates(things) {
-    const all = things.flatMap((thing) => buildStates(this.gladys, this.vessel, thing));
     const room = this.statesLeft();
-    if (all.length === 0 || room <= 0) return;
-    let states = all;
-    if (all.length > room) {
-      const from = this.offset % all.length;
-      states = [...all.slice(from), ...all.slice(0, from)].slice(0, room);
-      this.offset = from + room;
-    }
-    const entry = { at: this.monotonic(), count: states.length };
-    this.sent.push(entry);
+    if (room <= 0) return;
+    const now = this.monotonic();
+    const due = things
+      .flatMap((thing) => buildStates(this.gladys, this.vessel, thing))
+      .map((state) => {
+        const value = state.text ?? state.state;
+        const last = this.published.get(state.device_feature_external_id);
+        return { state, value, changed: last?.value !== value, at: last?.at ?? -Infinity };
+      })
+      .filter((x) => x.changed || now - x.at >= INTERVALS.HEARTBEAT_MS)
+      .sort((a, b) => b.changed - a.changed || (a.at === b.at ? 0 : a.at - b.at))
+      .slice(0, room);
+    if (due.length === 0) return;
+    this.sent.push({ at: now, count: due.length });
+    const marks = due.map(({ state, value }) => [
+      state.device_feature_external_id,
+      { value, at: now },
+    ]);
+    for (const [id, mark] of marks) this.published.set(id, mark);
     try {
-      const { count } = await this.gladys.publishChangedStates(states, {
-        heartbeat: INTERVALS.HEARTBEAT_MS,
-      });
-      entry.count = count;
+      // All chosen above: the SDK only keeps the calls in order.
+      await this.gladys.publishChangedStates(
+        due.map((x) => x.state),
+        { heartbeat: 1 },
+      );
     } catch (err) {
-      this.logger.warn(`${states.length} states not published: ${err?.message ?? err}`);
+      for (const [id, mark] of marks) {
+        if (this.published.get(id) === mark) this.published.delete(id);
+      }
+      this.logger.warn(`${due.length} states not published: ${err?.message ?? err}`);
     }
   }
 
   /** The badge of every created device: old values never look current. */
-  async publishTransports(things) {
-    const current = new Set(
-      things
-        .filter((thing) => [...thing.features.values()].some((r) => r.reading !== null))
-        .map((thing) => thingIds(this.gladys, this.vessel, thing).device),
-    );
+  async publishTransports() {
+    const current = this.reachable ? this.liveDevices() : new Set();
     const entries = [];
     for (const { external_id: id } of this.gladys.devices ?? []) {
       const state = !this.reachable ? 'unreachable' : current.has(id) ? 'local' : 'noValue';
@@ -490,16 +597,17 @@ export class SignalKApp {
 
   /** A device just added: its current values, from the last answer. */
   async deviceCreated(device) {
-    this.transports.delete(device?.external_id);
-    if (!this.snapshot || !this.reachable) {
-      await this.publishTransports([]);
-      return;
+    const id = device?.external_id;
+    this.transports.delete(id);
+    for (const key of [...this.published.keys()]) {
+      if (key.startsWith(`${id}:`)) this.published.delete(key);
     }
-    const things = this.things();
-    await this.publishStates(
-      things.filter((x) => thingIds(this.gladys, this.vessel, x).device === device?.external_id),
-    );
-    await this.publishTransports(things);
+    if (this.reachable) {
+      await this.publishStates(
+        this.things().filter((x) => thingIds(this.gladys, this.vessel, x).device === id),
+      );
+    }
+    await this.publishTransports();
   }
 
   // --- Commands --------------------------------------------------------------------
@@ -513,12 +621,36 @@ export class SignalKApp {
     if (typeof id !== 'string' || !id.startsWith(switchPrefix)) refuse(T.command.readOnly);
     if (!this.config?.switches) refuse(T.command.disabled);
     if (value !== 'on' && value !== 'off') refuse(T.command.badValue);
-    if (!this.target?.trusted || !this.reachable) refuse(T.command.notConnected);
+    const off = value === 'off';
+    if (!off && (!this.target?.trusted || !this.reachable)) refuse(T.command.notConnected);
+    const deadline = this.monotonic() + TIMEOUTS.COMMAND;
+    // Just started: the boat must be read once, to know its switches.
+    if (!this.snapshot) await this.readFirst();
+    if (!this.target || !this.snapshot) refuse(T.command.notConnected);
     const item = this.things().find(
       (x) => x.kind === 'switch' && thingIds(this.gladys, this.vessel, x).feature('state') === id,
     );
     if (!item) refuse(T.command.unknown);
-    await this.switches.run(this.target.client, item, value);
+    await this.switches.run(this.target.client, item, value, deadline);
+    if (!this.reachable) this.readSoon();
+  }
+
+  /** A reading now, waited for a short time only. */
+  async readFirst() {
+    let timer;
+    const limit = new Promise((resolve) => {
+      timer = this.timers.setTimeout(resolve, TIMEOUTS.FIRST_READING);
+    });
+    await Promise.race([this.read({ asked: true }), limit]);
+    this.timers.clearTimeout(timer);
+  }
+
+  /** A command went through while the last reading had failed: the server is back. */
+  readSoon() {
+    if (this.reading) return;
+    const now = this.monotonic();
+    const next = Math.max(this.lastReadAt + INTERVALS.TEST_GAP_MS, this.pausedUntil ?? now);
+    this.scheduleRead(next - now, { asked: true });
   }
 
   /** Puts a leaf in a tree, in place of the one it holds. */
@@ -550,7 +682,8 @@ export class SignalKApp {
     const mono = this.monotonic();
     const paused = this.pausedUntil !== null && mono < this.pausedUntil;
     const recent = this.lastReadAt !== null && mono - this.lastReadAt < INTERVALS.TEST_GAP_MS;
-    const skipped = this.status.key === 'memory' || this.status.key === 'refused';
+    // Nothing was sent yet. A refused token obeys the gap too.
+    const skipped = this.status.key === 'memory';
     if (this.reading) await this.reading;
     else if (!paused && (!recent || skipped)) await this.read({ asked: true });
     return this.status.message ?? T.connecting;
@@ -569,10 +702,33 @@ export class SignalKApp {
     });
   }
 
+  /** The user says that the boat is the one of the devices in Gladys. */
+  async sameBoat() {
+    const former = this.snapshot && this.formerBoat();
+    if (!former) return T.boat.nothing;
+    const { address, token } = this.config;
+    this.memory.keepBoats(
+      learn(
+        this.memory.boats.filter((e) => e.key !== this.vessel),
+        former.key,
+        vesselIds(this.snapshot.tree),
+        { address: addressText(address), token },
+      ),
+    );
+    const { snapshot } = this;
+    this.forgetVessel();
+    this.vessel = former.key;
+    this.snapshot = snapshot;
+    await this.show();
+    return T.boat.kept;
+  }
+
   /** The token granted: used at once, and stored in the configuration of Gladys. */
   adoptToken(token) {
     this.unsavedToken = { token, address: this.raw.address, replaces: this.raw.token };
     this.gen += 1;
+    // The reading of the configuration under way is dropped by this: do it again.
+    if (this.configOwed) this.readConfigLater(INTERVALS.CONFIG_RETRY_MIN_MS);
     this.saveToken();
     return this.apply(this.raw);
   }
@@ -596,6 +752,7 @@ export class SignalKApp {
     if (!unsaved || this.stopped) return;
     try {
       await this.gladys.setConfig({ token: unsaved.token });
+      this.tokensSaved += 1;
       if (this.unsavedToken === unsaved) this.unsavedToken = null;
     } catch {
       // Never the error itself: it might quote the request.

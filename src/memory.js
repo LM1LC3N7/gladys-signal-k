@@ -6,6 +6,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { INTERVALS } from './constants.js';
+import { normalizeBoats } from './identity.js';
 import { isRefused, normalizeMemory, refusalOf } from './store.js';
 
 export class Memory {
@@ -21,6 +22,8 @@ export class Memory {
     this.timer = null;
     this.id = null;
     this.refused = null;
+    /** The boats already met; known once ready. */
+    this.boats = [];
     /** Pending write, for stop(). */
     this.writing = Promise.resolve();
   }
@@ -57,6 +60,14 @@ export class Memory {
     if (this.ready) this.work();
   }
 
+  /** Only once ready: the boats of the file come first. */
+  keepBoats(boats) {
+    if (!this.ready || JSON.stringify(boats) === JSON.stringify(this.boats)) return;
+    this.boats = boats;
+    this.dirty = true;
+    this.work();
+  }
+
   /** Reads the file until it can, then writes what changed. */
   async work() {
     // A retry waits for its timer.
@@ -88,6 +99,7 @@ export class Memory {
     const read = normalizeMemory(raw);
     if (this.id === null) this.id = read.clientId;
     if (this.refused === null) this.refused = read.refused;
+    this.boats = normalizeBoats(raw?.boats);
     this.ready = true;
     if (raw?.clientId !== this.id || this.refused !== read.refused) this.dirty = true;
     if (!this.stopped) this.onReady();
@@ -95,7 +107,11 @@ export class Memory {
 
   async save() {
     this.dirty = false;
-    const write = this.store.save({ clientId: this.id, refused: this.refused });
+    const write = this.store.save({
+      clientId: this.id,
+      refused: this.refused,
+      boats: this.boats,
+    });
     this.writing = write.catch(() => {});
     try {
       await write;

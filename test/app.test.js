@@ -144,6 +144,7 @@ test('an unreachable server: badges, slower retries, then back', async () => {
   assert.equal(lastStatus(h.gladys).connected, false);
   assert.match(lastStatus(h.gladys).message.en, /cannot be reached. Next try in 60 s/);
   assert.equal(badge(h.gladys, D('battery', 'house')).transport, 'unreachable');
+  assert.match(badge(h.gladys, D('battery', 'house')).message.en, /gives no answer/);
   await h.gladys.fake.configUpdated({ ...CONFIG, position: '2' });
   assert.equal(lastStatus(h.gladys).connected, false, 'a save does not make it connected');
   assert.equal(badge(h.gladys, D('battery', 'house')).transport, 'unreachable');

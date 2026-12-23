@@ -224,8 +224,8 @@
   {
     "name": "switch: success without reading back",
     "file": "src/switches.js",
-    "from": "    while (generation === this.generation && this.monotonic() < deadline) {",
-    "to": "    if (generation) return {};\n    while (generation === this.generation && this.monotonic() < deadline) {"
+    "from": "    while (command.end === null && this.monotonic() < deadline) {",
+    "to": "    if (deadline) return {};\n    while (command.end === null && this.monotonic() < deadline) {"
   },
   {
     "name": "switch: old state taken for the wanted one",
@@ -242,14 +242,14 @@
   {
     "name": "switch: two commands at once",
     "file": "src/switches.js",
-    "from": "    if (this.running.has(path)) throw fail(T.command.busy);\n",
+    "from": "    if (before && wanted !== 'off') throw fail(T.command.busy);\n",
     "to": ""
   },
   {
     "name": "switch: no second look",
     "file": "src/switches.js",
-    "from": "if (outcome.uncertain && generation === this.generation) this",
-    "to": "if (false) this"
+    "from": "if (outcome.uncertain || late) this",
+    "to": "if (late) this"
   },
   {
     "name": "switch: never outdated",
@@ -272,7 +272,7 @@
   {
     "name": "access: one more request per click",
     "file": "src/access.js",
-    "from": "    if (this.current) return T.access.waiting;\n",
+    "from": "    if (this.current && this.current.errors === 0) return T.access.waiting;\n",
     "to": ""
   },
   {
@@ -344,8 +344,8 @@
   {
     "name": "app: connected without a current value",
     "file": "src/app.js",
-    "from": "      if (current) this.setStatus",
-    "to": "      if (true) this.setStatus"
+    "from": "else if (current) this.setStatus",
+    "to": "else if (true) this.setStatus"
   },
   {
     "name": "app: no states bound",
@@ -358,12 +358,6 @@
     "file": "src/app.js",
     "from": "LIMITS.STATES_PER_MINUTE - used",
     "to": "Infinity"
-  },
-  {
-    "name": "app: no rotation",
-    "file": "src/app.js",
-    "from": "      this.offset = from + room;\n",
-    "to": ""
   },
   {
     "name": "app: badge of old values local",
@@ -390,12 +384,6 @@
     "to": ""
   },
   {
-    "name": "app: command while unreachable",
-    "file": "src/app.js",
-    "from": "if (!this.target?.trusted || !this.reachable) refuse(T.command.notConnected);",
-    "to": ""
-  },
-  {
     "name": "app: another boat keeps the devices",
     "file": "src/app.js",
     "from": "    if (this.vessel !== null && this.vessel !== vessel) this.forgetVessel();\n",
@@ -404,7 +392,7 @@
   {
     "name": "app: boat without identifier accepted",
     "file": "src/app.js",
-    "from": "if (id === null) throw",
+    "from": "if (ids === null) throw",
     "to": "if (false) throw"
   },
   {
@@ -416,7 +404,7 @@
   {
     "name": "app: configuration never read again",
     "file": "src/app.js",
-    "from": "if (gen === this.gen && !this.stopped) this.startFromGladys();",
+    "from": "      if (!this.stopped) this.startFromGladys();\n",
     "to": ""
   },
   {
@@ -502,5 +490,257 @@
     "file": "src/devices.js",
     "from": "type: T.UNKNOWN.UNKNOWN, history: false",
     "to": "type: T.UNKNOWN.UNKNOWN"
+  },
+  {
+    "name": "switch: no look after a replaced on",
+    "file": "src/switches.js",
+    "from": "if (outcome.uncertain || late) this",
+    "to": "if (outcome.uncertain) this"
+  },
+  {
+    "name": "switch: off refused while an on waits",
+    "file": "src/switches.js",
+    "from": "if (before && wanted !== 'off')",
+    "to": "if (before)"
+  },
+  {
+    "name": "switch: the replaced on goes on",
+    "file": "src/switches.js",
+    "from": "    if (before) this.cut(before, T.command.replaced);\n",
+    "to": ""
+  },
+  {
+    "name": "switch: exchange not cut",
+    "file": "src/switches.js",
+    "from": "    command.controller.abort();\n",
+    "to": ""
+  },
+  {
+    "name": "switch: wait not cut",
+    "file": "src/switches.js",
+    "from": "    command.wake?.();\n",
+    "to": ""
+  },
+  {
+    "name": "switch: late answer of a replaced command shown",
+    "file": "src/switches.js",
+    "from": "      if (command.end !== null) return null;\n",
+    "to": ""
+  },
+  {
+    "name": "switch: old date never a success",
+    "file": "src/switches.js",
+    "from": "      if (done && leaf?.value === wanted) return {};\n",
+    "to": ""
+  },
+  {
+    "name": "switch: pending is done",
+    "file": "src/switches.js",
+    "from": "if (done && leaf?.value",
+    "to": "if (leaf?.value"
+  },
+  {
+    "name": "access: stuck on a forgotten request",
+    "file": "src/access.js",
+    "from": "this.current && this.current.errors === 0",
+    "to": "this.current"
+  },
+  {
+    "name": "access: 500 never means forgotten",
+    "file": "src/access.js",
+    "from": " || request.errors >= LIMITS.ACCESS_ERRORS",
+    "to": ""
+  },
+  {
+    "name": "access: errors not in a row",
+    "file": "src/access.js",
+    "from": "      request.errors = 0;\n",
+    "to": ""
+  },
+  {
+    "name": "app: changed values not first",
+    "file": "src/app.js",
+    "from": "b.changed - a.changed || ",
+    "to": ""
+  },
+  {
+    "name": "app: no rotation",
+    "file": "src/app.js",
+    "from": "(a.at === b.at ? 0 : a.at - b.at)",
+    "to": "0"
+  },
+  {
+    "name": "app: failed publication remembered",
+    "file": "src/app.js",
+    "from": "        if (this.published.get(id) === mark) this.published.delete(id);\n",
+    "to": ""
+  },
+  {
+    "name": "app: on while unreachable",
+    "file": "src/app.js",
+    "from": "if (!off && (!this.target?.trusted || !this.reachable)) refuse(T.command.notConnected);",
+    "to": ""
+  },
+  {
+    "name": "app: off while unreachable refused",
+    "file": "src/app.js",
+    "from": "if (!off && (",
+    "to": "if (("
+  },
+  {
+    "name": "app: off without a first reading",
+    "file": "src/app.js",
+    "from": "    if (!this.snapshot) await this.readFirst();\n",
+    "to": ""
+  },
+  {
+    "name": "app: first reading without a limit",
+    "file": "src/app.js",
+    "from": "await Promise.race([this.read({ asked: true }), limit]);",
+    "to": "await this.read({ asked: true });"
+  },
+  {
+    "name": "app: no reading after an off that went through",
+    "file": "src/app.js",
+    "from": "    if (!this.reachable) this.readSoon();\n",
+    "to": ""
+  },
+  {
+    "name": "app: pause ignored after an off",
+    "file": "src/app.js",
+    "from": ", this.pausedUntil ?? now);",
+    "to": ", now);"
+  },
+  {
+    "name": "app: configuration dropped by a new token",
+    "file": "src/app.js",
+    "from": "    if (this.configOwed) this.readConfigLater(INTERVALS.CONFIG_RETRY_MIN_MS);\n",
+    "to": ""
+  },
+  {
+    "name": "app: old token brought back",
+    "file": "src/app.js",
+    "from": "if (tokensSaved !== this.tokensSaved) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "app: refused token without a gap",
+    "file": "src/app.js",
+    "from": "const skipped = this.status.key === 'memory';",
+    "to": "const skipped = this.status.key === 'memory' || this.status.key === 'refused';"
+  },
+  {
+    "name": "app: badges judged now",
+    "file": "src/app.js",
+    "from": "[...this.things(this.snapshot.serverNow), ...this.things()]",
+    "to": "[...this.things()]"
+  },
+  {
+    "name": "app: readings lost behind a slow Gladys",
+    "file": "src/app.js",
+    "from": "        reading.then(() => {",
+    "to": "        reading.then(() => {\n          if (target) return;"
+  },
+  {
+    "name": "app: another identity while /data is unreadable",
+    "file": "src/app.js",
+    "from": "return created.size === 0 || created.has(newKey(ids)) ? newKey(ids) : null;",
+    "to": "return newKey(ids);"
+  },
+  {
+    "name": "app: boat not told as soon as /data is read",
+    "file": "src/app.js",
+    "from": " || this.status.key === 'identity';",
+    "to": ";"
+  },
+  {
+    "name": "app: merged without a proof",
+    "file": "src/app.js",
+    "from": "        suspect?.silent &&\n        readWith(suspect.entry, token) &&\n        (await target.client.refusesAnonymous());",
+    "to": "        suspect?.silent;"
+  },
+  {
+    "name": "app: merged on an open server",
+    "file": "src/app.js",
+    "from": " &&\n        (await target.client.refusesAnonymous());",
+    "to": ";"
+  },
+  {
+    "name": "app: merged with another token",
+    "file": "src/app.js",
+    "from": "        readWith(suspect.entry, token) &&\n",
+    "to": ""
+  },
+  {
+    "name": "app: question without devices to keep",
+    "file": "src/app.js",
+    "from": "!maybe || !created.has(maybe) || ",
+    "to": "!maybe || "
+  },
+  {
+    "name": "app: question after the answer",
+    "file": "src/app.js",
+    "from": " || created.has(this.vessel)) return null;",
+    "to": ") return null;"
+  },
+  {
+    "name": "identity: devices in Gladys ignored",
+    "file": "src/identity.js",
+    "from": "created.has(key) && !entries.some((e) => e.key === key)",
+    "to": "false"
+  },
+  {
+    "name": "identity: another boat takes the key",
+    "file": "src/identity.js",
+    "from": "created.has(key) && !entries.some((e) => e.key === key)",
+    "to": "created.has(key)"
+  },
+  {
+    "name": "identity: identifiers forgotten",
+    "file": "src/identity.js",
+    "from": "(before?.[kind] ?? null)",
+    "to": "null"
+  },
+  {
+    "name": "identity: differing boat suspected",
+    "file": "src/identity.js",
+    "from": "if (!entry || (entry.uuid !== null && ids.uuid !== null)) return null;",
+    "to": "if (!entry) return null;"
+  },
+  {
+    "name": "identity: unbounded",
+    "file": "src/identity.js",
+    "from": "filter((e) => e.key !== key)].slice(0, LIMITS.BOATS)",
+    "to": "filter((e) => e.key !== key)]"
+  },
+  {
+    "name": "client: protected page blamed on the token",
+    "file": "src/client.js",
+    "from": "if (error?.kind === 'unauthorized') {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "client: pending taken for done",
+    "file": "src/client.js",
+    "from": "answer.status === 200 && data?.state === 'COMPLETED'",
+    "to": "true"
+  },
+  {
+    "name": "client: command not cut",
+    "file": "src/client.js",
+    "from": "signals.length > 1 ? AbortSignal.any(signals) : signals[0]",
+    "to": "this.signal"
+  },
+  {
+    "name": "identity: the MMSI before the uuid",
+    "file": "src/identity.js",
+    "from": "const KINDS = ['uuid', 'mmsi'];",
+    "to": "const KINDS = ['mmsi', 'uuid'];"
+  },
+  {
+    "name": "app: another MMSI merged by the token",
+    "file": "src/app.js",
+    "from": "suspect?.silent &&",
+    "to": "suspect &&"
   }
 ]

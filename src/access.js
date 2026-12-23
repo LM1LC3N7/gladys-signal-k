@@ -4,7 +4,7 @@
 // in memory only (the token then goes to the configuration of Gladys).
 // -----------------------------------------------------------------------------
 
-import { INTERVALS } from './constants.js';
+import { INTERVALS, LIMITS } from './constants.js';
 import { T } from './i18n.js';
 
 export const DESCRIPTION = 'Gladys Assistant';
@@ -49,8 +49,10 @@ export class AccessRequest {
 
   /** The click. -> the text shown under the button. */
   async start(client, { clientId, permissions }) {
-    if (this.current) return T.access.waiting;
-    const request = { client, href: null, deadline: 0 };
+    // Unless the server may have forgotten it: a new click asks again.
+    if (this.current && this.current.errors === 0) return T.access.waiting;
+    this.cancel();
+    const request = { client, href: null, deadline: 0, errors: 0 };
     this.current = request;
     try {
       const { href } = await client.requestAccess({
@@ -89,9 +91,13 @@ export class AccessRequest {
     let delay = INTERVALS.ACCESS_POLL_MS;
     try {
       answer = await request.client.pollAccess(request.href);
+      request.errors = 0;
     } catch (err) {
-      // Forgotten by the server (restarted); anything else is asked again.
-      answer = { state: err?.status === 404 ? 'lost' : 'pending' };
+      // Forgotten by the server (restarted): it says 500, not 404, for a request
+      // it does not know. Anything else is asked again.
+      request.errors = err?.status === 500 ? request.errors + 1 : 0;
+      const lost = err?.status === 404 || request.errors >= LIMITS.ACCESS_ERRORS;
+      answer = { state: lost ? 'lost' : 'pending' };
       if (err?.retryAfter > delay) delay = Math.min(err.retryAfter, INTERVALS.PAUSE_MAX_MS);
     }
     if (this.current !== request) return;

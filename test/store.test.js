@@ -118,6 +118,7 @@ test('memory: read again every 10 s until it can, then ready once', async () => 
   assert.equal(m.ready, true);
   assert.equal(m.readies, 1);
   assert.equal(m.clientId, ID);
+  assert.deepEqual(m.boats, []);
   assert.ok(m.isRefused(ADDRESS, TOKEN));
   assert.equal(store.saves, 0, 'nothing changed, nothing written');
   assert.equal(clock.pending, 0);

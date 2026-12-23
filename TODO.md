@@ -17,8 +17,18 @@ never tested on a real boat.
   than 2 min in the future or no date: unknown. States are sent without `created_at`.
 - **Units**: a `meta.units` other than the SI unit expected gives an unknown value.
 - **Sources**: the preferred one of the server; `values` is ignored.
-- **Identity**: 12 hex digits of sha256(uuid, else mmsi), never logged. No identifier: no
-  device rather than devices that would change later. The name of the boat is not used.
+- **Identity**: 12 hex digits of sha256(uuid, else mmsi) at the first meeting, never logged.
+  No identifier: no device rather than devices that would change later. The name of the
+  boat is not used. The real server drops the uuid when an MMSI is saved, so the
+  identifiers seen are kept in `/data` as salted marks (10 boats): the same uuid, or
+  the same MMSI when one side has no uuid, is the same boat. Two uuids are two boats. An
+  MMSI that differs (corrected, or another boat) is asked to the user. From uuid only to
+  MMSI only at the same address, it is merged alone only if the server demands a token and takes the one that read the boat
+  before (one more reading without it, once). Otherwise the status asks and the button
+  "Same boat as before" decides. The same pinned certificate is not used as a proof.
+  `/data` unreadable while devices exist: nothing is shown until it can be read.
+  Known limit: a second boat whose server is a copy of the first one (same secret), put at
+  the same address with only an MMSI, would pass for it.
 - **Badges**: `local` with a current value at least, else `unreachable`. The global status
   is connected only with a current value.
 - **401/403 on the vessel route**, token set: a truncated salted mark is kept in `/data`,
@@ -26,12 +36,23 @@ never tested on a real boat.
   token: "access needed", asked again every 5 min.
 - **Access request**: one per click, its answer asked every 10 s for 1 h; `readwrite` only
   if the switches option is on. The token goes to the configuration (tried again every 30 s
-  if Gladys refuses it, used meanwhile). The request address and the token are never in
-  `/data` nor in the logs: after a restart, click again.
+  if Gladys refuses it, used meanwhile). The server answers 500, not 404, for a request it
+  forgot (restart): three in a row end the request, and a click after one asks again. The
+  request address and the token are never in `/data` nor in the logs: after a restart,
+  click again.
 - **Switches**: option off, `text`/`select` and not `switch`, since a boat switch may be a
   pump or a windlass. One PUT typed as the leaf, 3.4 s in all with the reading back;
   400/401/403/404/405/501 are clear refusals, anything else "sent, without confirmation",
   one more reading 5 s later. A reading started before a command never overwrites it.
+  COMPLETED with the wanted state read back is a success even if its date is old (a switch
+  already there); PENDING is not.
+- **Off first** (decision of the owner): sent at once, it replaces an "on" under way (its
+  exchange is cut, its late answers dropped) and goes out after a failed reading or with a
+  refused token. Its failure is said; never kept to be sent later: a bilge pump stopped
+  hours afterwards could sink the boat. An "on" already received by the server may be done
+  after the "off": the reading 5 s later shows it, nothing is sent again. Without any
+  reading since the start, the switches are not known: one reading of 1.8 s at most first,
+  else refused. With the option off, "off" is refused like any command.
 - **Position**: option off, rounded, no history.
 - **Retry**: from 30 s doubling to 5 min, never sooner than the interval; `Retry-After` up
   to 1 h.
@@ -43,8 +64,9 @@ never tested on a real boat.
   Mark mentioned in the docs and the notices.
 
 - **Sandbox and demo**: starts in Gladys (Docker image); the reading was tried once against the
-  public demo server (anonymous, HTTPS). The access request and the commands were only tried on
-  fake servers.
+  public demo server (anonymous, HTTPS). Review r1 tried the access request, the reading and the
+  commands on a real Signal K server 2.38.2 (security on, test switches). The fixes made after it
+  (identity, off first, forgotten request) were only tried on fake servers.
 
 ## Next
 

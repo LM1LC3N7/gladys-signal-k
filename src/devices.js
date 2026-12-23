@@ -2,8 +2,8 @@
 // The things of src/catalog.js -> Gladys devices and states (pure).
 //
 //   `ext:<selector>:<kind>:<vessel>-<id>`: the vessel is a digest of the
-//   identifier of the boat (12 hexadecimal digits), so another address of the
-//   same boat keeps the same devices; the id is the name of the thing in the
+//   first identifier known of the boat (12 hexadecimal digits, src/identity.js),
+//   so another address or identifier keeps the same devices; the id is the name of the thing in the
 //   Signal K tree (`house`, `fuel.0`, `bank.10.1`). Fixed forever.
 //
 // A device published again never loses a feature: the features of the device

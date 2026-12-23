@@ -13,6 +13,7 @@ export function registerHandlers(gladys, app, logger) {
 
   gladys.onAction(ACTIONS.TEST, () => app.testConnection());
   gladys.onAction(ACTIONS.REQUEST_ACCESS, () => app.requestAccess());
+  gladys.onAction(ACTIONS.SAME_BOAT, () => app.sameBoat());
 
   gladys.onDeviceCreated((device) => app.deviceCreated(device));
 
