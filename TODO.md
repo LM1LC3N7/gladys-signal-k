@@ -79,3 +79,7 @@ never tested on a real boat.
 
 - Feedback from a real boat (switches above all: their plugins differ).
 - WebSocket deltas if someone needs faster values.
+
+## Next patch
+
+- Review r3 minors: while running, when the token proof fails after an identifier change, "off" is still sent from the last good reading (refuse it, or accept it here); just after a start, `tryNow` takes a `/data` read still in progress for a failure (wait for it).
