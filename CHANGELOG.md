@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-24
+
 ### Added
 
 - Devices for the instruments of a Signal K server on the local network: boat
@@ -26,4 +28,5 @@ the notes of the version's GitHub Release.
   the switches take no command, Off included.
 - A button to test the connection.
 
-[Unreleased]: https://github.com/LM1LC3N7/gladys-signal-k/commits/main
+[Unreleased]: https://github.com/LM1LC3N7/gladys-signal-k/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/LM1LC3N7/gladys-signal-k/releases/tag/v0.1.1

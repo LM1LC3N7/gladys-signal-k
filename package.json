@@ -1,6 +1,6 @@
 {
   "name": "gladys-signal-k",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Gladys Assistant external integration for a Signal K server on the local network: navigation, weather, batteries, solar chargers, tanks and engines of a boat (or camper van), read through its HTTP API, plus optional position and switches. Unofficial, not affiliated with the Signal K project.",
   "type": "module",
