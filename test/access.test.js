@@ -135,6 +135,29 @@ test('denied, forgotten or never answered: said once, no more polling', async ()
   }
 });
 
+test('denied after lost, or lost after denied: each end is shown', async () => {
+  const lost = [status(404), /no longer known/];
+  const denied = [{ state: 'denied' }, /was denied/];
+  for (const ends of [
+    [lost, denied],
+    [denied, lost],
+  ]) {
+    const h = await locked();
+    for (const [answer, text] of ends) {
+      assert.match((await click(h)).en, /Request sent/);
+      h.server.on.pollAccess = answer;
+      await h.clock.advance(11 * SECOND);
+      await tick();
+      assert.match(lastStatus(h.gladys).message.en, text);
+      // The next reading, still without access, does not hide it.
+      await h.clock.advance(6 * MINUTE);
+      await tick();
+      assert.match(lastStatus(h.gladys).message.en, text);
+    }
+    await h.app.stop();
+  }
+});
+
 test('forgotten by a restarted server (500): a click asks again at once', async () => {
   const h = await locked();
   await click(h);

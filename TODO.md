@@ -53,6 +53,12 @@ never tested on a real boat.
   after the "off": the reading 5 s later shows it, nothing is sent again. Without any
   reading since the start, the switches are not known: one reading of 1.8 s at most first,
   else refused. With the option off, "off" is refused like any command.
+- **"Off" refused while the boat is in doubt** (decision, review r2): the exception to "off
+  first". While the status asks whether it is the same boat, an "off" could stop something
+  on another boat: refused, the text names the button "Same boat as before". After a
+  restart, the same when the proof (above) or `/data` fails: each is tried once more at
+  once (first try of the proof 0.7 s; not after a `Retry-After`), then "off" is refused with
+  its own text. Not kept to be sent later.
 - **Position**: option off, rounded, no history.
 - **Retry**: from 30 s doubling to 5 min, never sooner than the interval; `Retry-After` up
   to 1 h.
@@ -65,8 +71,9 @@ never tested on a real boat.
 
 - **Sandbox and demo**: starts in Gladys (Docker image); the reading was tried once against the
   public demo server (anonymous, HTTPS). Review r1 tried the access request, the reading and the
-  commands on a real Signal K server 2.38.2 (security on, test switches). The fixes made after it
-  (identity, off first, forgotten request) were only tried on fake servers.
+  commands on a real Signal K server 2.38.2 (security on, test switches), review r2 the fixes made
+  after it (identity, off first, forgotten request). The fixes made after r2 ("off" while the boat
+  is in doubt, denied after lost) were only tried on fake servers.
 
 ## Next
 

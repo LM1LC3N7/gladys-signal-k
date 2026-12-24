@@ -95,6 +95,10 @@ test('does the server refuse a reading without a token?', async (t) => {
   }
   server.routes[SELF] = reply(503, '');
   await assert.rejects(client(server).refusesAnonymous(), kind('unavailable'));
+  server.routes[SELF] = 'silent';
+  const since = performance.now();
+  await assert.rejects(client(server).refusesAnonymous(80), kind('timeout'));
+  assert.ok(performance.now() - since < 5000);
 });
 
 test('a redirect is never followed, the token stays here', async (t) => {

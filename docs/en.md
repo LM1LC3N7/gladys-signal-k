@@ -132,6 +132,14 @@ be sent later: a bilge pump turned off hours after your click could be dangerous
 the server carries out the replaced `On` after the `Off`, the reading made 5 seconds
 later shows it. Just after a restart, the boat has to be read once before a command.
 
+**One exception: is it the same boat?** While the status asks this question (see "Good to
+know"), `Off` is refused like `On`: it could stop something on another boat. The error says
+that nothing was sent. If it is the same boat, click **Same boat as before**, then send
+the command again. After a restart, `Off` is also refused if the integration cannot check
+which boat it is (no answer to this check, or its storage unreadable, each tried once more
+at once): the error says so, try again a moment later. A scene that turns off a pump does
+nothing in these cases.
+
 ## Privacy
 
 - The position of the boat is personal data: off by default, rounded before it

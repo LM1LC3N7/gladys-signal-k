@@ -68,6 +68,14 @@ export class Memory {
     this.work();
   }
 
+  /** Reads the file now, not at its next try. -> is it known? */
+  async tryNow() {
+    if (this.timer !== null) this.timers.clearTimeout(this.timer);
+    this.timer = null;
+    if (!this.ready) await this.work();
+    return this.ready;
+  }
+
   /** Reads the file until it can, then writes what changed. */
   async work() {
     // A retry waits for its timer.

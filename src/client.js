@@ -80,9 +80,9 @@ export class SignalKClient {
    * Does the server refuse to show the vessel without a token? Then a token it
    * accepts is really one of its own. Throws when it cannot tell now.
    */
-  async refusesAnonymous() {
+  async refusesAnonymous(timeout = TIMEOUTS.DISCOVERY) {
     try {
-      const answer = await this.request(PATHS.SELF, { auth: false });
+      const answer = await this.request(PATHS.SELF, { auth: false, timeout });
       const error = statusError(answer, this.now());
       if (error) throw error;
     } catch (err) {

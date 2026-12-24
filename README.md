@@ -38,7 +38,10 @@ Gladys ⇄ SDK ⇄ src/app.js (SignalKApp)   pace, statuses, badges, publication
   in `/data` keeps it from being sent again after a restart. A refused command never
   discards it.
 - **Commands**: one `PUT`, 3.4 s with the reading back, never sent again. "Off" goes out
-  at once, in place of an "on" under way and whatever the last reading said.
+  at once, in place of an "on" under way and whatever the last reading said. Exception:
+  refused while it is not known whether the server is still on the same boat (question in
+  the status, answered by the "Same boat as before" button; or, after a restart, a check
+  that fails twice), since it could stop something on another boat.
 - **Bounds**: 4 MiB for the vessel, 64 KiB otherwise, 100 devices, 120 states per
   reading and 240 per minute, the changed ones first.
 - **Identity**: `<kind>:<12 hex digits of sha256(uuid or mmsi)>-<Signal K key>`, from the

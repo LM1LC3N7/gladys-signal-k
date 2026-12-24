@@ -120,7 +120,7 @@ export class FakeServer {
     return {
       discover: () => call('discover', [], () => ({ version: '2.38.0' })),
       readSelf: () => call('readSelf', [], () => ({ tree: this.tree(), serverNow: this.wall() })),
-      refusesAnonymous: () => call('refusesAnonymous', [], () => this.locked),
+      refusesAnonymous: (timeout) => call('refusesAnonymous', [timeout], () => this.locked),
       readPath: (path, timeout, signal) =>
         call(
           'readPath',

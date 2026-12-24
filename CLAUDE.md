@@ -51,7 +51,8 @@ test/               helpers (scripted client, virtual clock), kit (HTTP(S) serve
   `createConnection` and opens a connection of its own, in clear.
 - A command is one PUT, never sent again. A 401/403 on it never discards the token.
 - "Off" never waits: it replaces an "on" under way and goes out even if the last reading
-  failed. A failure is said; it is never kept to be sent later.
+  failed. A failure is said; it is never kept to be sent later. Exception: refused while
+  the boat is in doubt (`formerBoat()`, `target.doubt`), with a text of its own.
 - Two boats are never merged on a guess: see `src/identity.js`.
 - Decisions on delays use the monotonic clock; the wall clock is for dates only.
 - Never read GPL/AGPL code for this module; copy no text of the specification

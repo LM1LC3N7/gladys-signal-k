@@ -55,6 +55,8 @@ export const TIMEOUTS = Object.freeze({
   COMMAND: 3_400,
   /** "Off" before any reading: the part of COMMAND the reading of the boat may take. */
   FIRST_READING: 1_800,
+  /** The first try of the identity proof, which must leave time for a second one. */
+  PROOF: 700,
   /** Between two readings back of a command. */
   READ_BACK: 300,
   /** stop() never waits longer for a pending status or file. */

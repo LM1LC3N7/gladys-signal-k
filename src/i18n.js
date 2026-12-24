@@ -189,6 +189,15 @@ export const T = {
     disabled: { en: 'Switches are turned off in the configuration: nothing was sent.' },
     badValue: { en: 'Unknown value (on or off expected): nothing was sent.' },
     unknown: { en: 'The server does not give this switch now: nothing was sent.' },
+    whichBoat: {
+      en: 'The server identifies the boat differently: the integration does not know whether it is the same boat, and nothing was sent. If it is, click “Same boat as before” in the configuration, then send the command again.',
+    },
+    proof: {
+      en: 'The integration could not check with the server that it is still the same boat: nothing was sent. Try again in a moment.',
+    },
+    storage: {
+      en: 'The storage of the integration (/data) cannot be read, and only it tells whether this is the same boat: nothing was sent. Try again in a moment.',
+    },
     notConnected: { en: 'Not connected to the Signal K server: nothing was sent.' },
     busy: { en: 'A command is already running on this switch: nothing was sent.' },
     replaced: {

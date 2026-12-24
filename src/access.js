@@ -37,7 +37,7 @@ export class AccessRequest {
     this.monotonic = monotonic;
     this.logger = logger;
     this.onApproved = onApproved;
-    /** Denied or lost: the text to show. */
+    /** 'denied' or 'lost', and the text to show. */
     this.onEnd = onEnd;
     this.timer = null;
     this.current = null;
@@ -111,6 +111,6 @@ export class AccessRequest {
     this.current = null;
     this.logger.info(`Access request: ${answer.state}`);
     if (answer.state === 'approved') this.onApproved(answer.token);
-    else this.onEnd(answer.state === 'denied' ? T.access.denied : T.access.lost);
+    else this.onEnd(answer.state, T.access[answer.state]);
   }
 }

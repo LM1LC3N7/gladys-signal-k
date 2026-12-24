@@ -139,6 +139,14 @@ dangereuse. Si le serveur exécute le `On` remplacé après le `Off`, la relectu
 secondes plus tard le montre. Juste après un redémarrage, le bateau doit être lu une fois
 avant une commande.
 
+**Une exception : est-ce le même bateau ?** Tant que le statut pose cette question (voir
+« Bon à savoir »), `Off` est refusé comme `On` : il pourrait couper un équipement d'un autre
+bateau. L'erreur dit que rien n'a été envoyé. Si c'est le même bateau, cliquez sur **Même
+bateau qu'avant**, puis renvoyez la commande. Après un redémarrage, `Off` est aussi refusé
+si l'intégration ne peut pas vérifier de quel bateau il s'agit (vérification sans réponse,
+ou stockage illisible, chacun réessayé une fois tout de suite) : l'erreur le dit, réessayez
+un peu plus tard. Une scène qui arrête une pompe ne fait rien dans ces cas.
+
 ## Vie privée
 
 - La position du bateau est une donnée personnelle : désactivée par défaut, arrondie

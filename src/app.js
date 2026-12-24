@@ -11,8 +11,9 @@
 // - The last answer is kept: an option, a device just created or Gladys coming
 //   back publish from it, never with a new reading. Badges and status tell what
 //   was current when it was read; values are published only if still current.
-// - "Off" always goes out, whatever the last reading said. It is never kept to be
-//   sent later.
+// - "Off" goes out whatever the last reading said. One exception: while nothing
+//   tells that the server still is on the boat of the device, it is refused, since
+//   it could stop something on another boat. It is never kept to be sent later.
 //
 // Time: `monotonic` paces everything; the wall clock is only the fallback for a
 // server without a Date header. One timer per flow, all cleared by stop().
@@ -43,6 +44,9 @@ const backoff = (failures, min, max) => Math.min(max, min * 2 ** Math.min(20, fa
 /** Has a thing a current value? */
 const isLive = (thing) => [...thing.features.values()].some((r) => r.reading !== null);
 
+/** Failures of the identity proof that may be gone at once. */
+const PASSING = new Set(['network', 'timeout', 'unavailable']);
+
 /** The things shown only while their option is on. */
 const OPTIONAL_KINDS = { position: 'positionDecimals', switch: 'switches' };
 
@@ -66,7 +70,7 @@ export class SignalKApp {
       monotonic,
       logger,
       onApproved: (token) => this.adoptToken(token),
-      onEnd: (text) => this.setStatus('access:end', this.status.connected, text),
+      onEnd: (end, text) => this.setStatus(`access:${end}`, this.status.connected, text),
     });
     this.switches = new SwitchCommands({
       monotonic,
@@ -78,7 +82,10 @@ export class SignalKApp {
     this.gen = 0;
     this.raw = {};
     this.config = null;
-    /** The server read now: { client, controller, version, trusted }, or null. */
+    /**
+     * The server read now: { client, controller, version, trusted, doubt }, or null.
+     * `doubt`: why its last reading could not tell the boat ('storage' | 'proof').
+     */
     this.target = null;
     this.reading = null;
     this.lastReadAt = null;
@@ -244,6 +251,7 @@ export class SignalKApp {
       client: this.newClient(controller),
       version: undefined,
       trusted: false,
+      doubt: null,
     };
     this.setStatus('connecting', false, T.connecting);
     this.read();
@@ -316,6 +324,7 @@ export class SignalKApp {
   async readRound(target) {
     const startedAt = this.monotonic();
     this.lastReadAt = startedAt;
+    target.doubt = null;
     try {
       if (target.version === undefined) {
         // Without the token: is it a Signal K server at all?
@@ -349,7 +358,9 @@ export class SignalKApp {
     const created = createdKeys(this.gladys.devices);
     if (!memory.ready) {
       // Unreadable is not empty: no other identity while devices exist.
-      return created.size === 0 || created.has(newKey(ids)) ? newKey(ids) : null;
+      if (created.size === 0 || created.has(newKey(ids))) return newKey(ids);
+      target.doubt = 'storage';
+      return null;
     }
     let key = knownKey(memory.boats, ids, { address, created });
     let maybe = null;
@@ -358,15 +369,30 @@ export class SignalKApp {
       // The proof that it is the same server: it demands a token, and takes the
       // very one that read this boat.
       const proven =
-        suspect?.silent &&
-        readWith(suspect.entry, token) &&
-        (await target.client.refusesAnonymous());
+        suspect?.silent && readWith(suspect.entry, token) && (await this.refusesAnonymous(target));
       if (target !== this.target) return null;
       key = proven ? suspect.entry.key : newKey(ids);
       maybe = suspect?.entry.key ?? null;
     }
     memory.keepBoats(learn(memory.boats, key, ids, { address, token, maybe }));
     return key;
+  }
+
+  /**
+   * The proof asked to the server: a passing failure is asked once more at once.
+   * The first try is short, for an "off" that waits for this reading.
+   */
+  async refusesAnonymous(target) {
+    target.doubt = 'proof';
+    let refuses;
+    try {
+      refuses = await target.client.refusesAnonymous(TIMEOUTS.PROOF);
+    } catch (err) {
+      if (!PASSING.has(err?.kind) || err.retryAfter > 0) throw err;
+      refuses = await target.client.refusesAnonymous();
+    }
+    target.doubt = null;
+    return refuses;
   }
 
   /** Is it the boat of the devices in Gladys? Its former entry when unsure, or null. */
@@ -413,7 +439,7 @@ export class SignalKApp {
       if (this.needsAccess) {
         delay = INTERVALS.NO_ACCESS_MS;
         // The text of a request being approved or denied stays.
-        if (!this.access.waiting && this.status.key !== 'access:end') {
+        if (!this.access.waiting && !this.status.key?.startsWith('access:')) {
           this.setStatus('access', false, T.needsAccess);
         }
       } else if (kind === 'certificate') {
@@ -626,11 +652,16 @@ export class SignalKApp {
     const deadline = this.monotonic() + TIMEOUTS.COMMAND;
     // Just started: the boat must be read once, to know its switches.
     if (!this.snapshot) await this.readFirst();
-    if (!this.target || !this.snapshot) refuse(T.command.notConnected);
+    if (!this.target) refuse(T.command.notConnected);
+    if (!this.snapshot) refuse(T.command[this.target.doubt] ?? T.command.notConnected);
     const item = this.things().find(
       (x) => x.kind === 'switch' && thingIds(this.gladys, this.vessel, x).feature('state') === id,
     );
-    if (!item) refuse(T.command.unknown);
+    if (!item) {
+      // Maybe another boat: even "off" could stop something there.
+      const asked = createdKeys([feature]).has(this.formerBoat()?.key);
+      refuse(asked ? T.command.whichBoat : T.command.unknown);
+    }
     await this.switches.run(this.target.client, item, value, deadline);
     if (!this.reachable) this.readSoon();
   }
@@ -641,8 +672,15 @@ export class SignalKApp {
     const limit = new Promise((resolve) => {
       timer = this.timers.setTimeout(resolve, TIMEOUTS.FIRST_READING);
     });
-    await Promise.race([this.read({ asked: true }), limit]);
+    await Promise.race([this.readBoat(), limit]);
     this.timers.clearTimeout(timer);
+  }
+
+  /** Reads the boat; /data is tried once more when only it can tell which one. */
+  async readBoat() {
+    await this.read({ asked: true });
+    if (this.target?.doubt !== 'storage' || !(await this.memory.tryNow())) return;
+    await this.read({ asked: true });
   }
 
   /** A command went through while the last reading had failed: the server is back. */

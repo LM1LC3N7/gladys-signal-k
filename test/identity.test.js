@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { vesselKey } from '../src/devices.js';
 import { learn, newKey, normalizeBoats } from '../src/identity.js';
-import { UUID, boat } from './helpers/boat.js';
+import { SWITCH_PATH, UUID, boat, failure, status } from './helpers/boat.js';
 import {
   CONFIG,
   D,
@@ -110,6 +110,133 @@ test('no proof: never merged alone; the button keeps the devices', async () => {
     assert.ok(h.gladys.fake.states.length > length, 'its values go to the same devices');
     await h.app.stop();
   }
+});
+
+const LIGHT = D('switch', 'bank.10.1');
+/** A command -> null (done) or the text of its refusal. */
+const command = (h, value, id = LIGHT) =>
+  h.app.setValue({ external_id: `${id}:state` }, value).then(
+    () => null,
+    (err) => err.message,
+  );
+const puts = (h) => h.server.calls.filter((c) => c.name === 'put').map((c) => c.args[1]);
+const SWITCHES = { ...withToken, switches: true };
+
+test('the same boat or not: "off" is refused with the button to click, then goes', async () => {
+  const h = await setup({ config: SWITCHES });
+  await create(h.gladys, LIGHT);
+  h.server.locked = false;
+  h.server.values[SWITCH_PATH] = 1;
+  await next(h, { mmsi: MMSI });
+  assert.match(message(h), /Same boat as before/);
+  for (const value of ['off', 'on']) {
+    const text = await command(h, value);
+    assert.match(text, /does not know whether it is the same boat, and nothing was sent/);
+    assert.match(text, /click “Same boat as before”/);
+  }
+  // Another cause keeps its own text.
+  assert.match(
+    await command(h, 'off', `ext:signal-k:switch:${MMSI_KEY}-gone`),
+    /does not give this switch now/,
+  );
+  assert.deepEqual(puts(h), []);
+  await same(h);
+  assert.deepEqual(puts(h), [], 'the refused "off" is not sent later');
+  assert.equal(await command(h, 'off'), null);
+  assert.deepEqual(puts(h), [0]);
+  assert.match(await command(h, 'off', D('switch', 'gone')), /does not give this switch now/);
+  await h.app.stop();
+});
+
+/** Restarted: the boat known by its uuid now gives its MMSI only. */
+async function restarted(prepare) {
+  const h = await setup({ config: SWITCHES });
+  await create(h.gladys, LIGHT);
+  await h.app.stop();
+  return again(h, {
+    config: SWITCHES,
+    prepare: ({ server }) => {
+      server.build = named(server, { mmsi: MMSI });
+      prepare(server, h.store);
+    },
+  });
+}
+
+test('restarted, the proof fails in passing: asked again at once, "off" goes', async () => {
+  for (const error of [failure('timeout'), failure('network'), status(503)]) {
+    const h = await restarted((server) => (server.on.readSelf = failure('network')));
+    let failures = 1;
+    h.server.on = {
+      refusesAnonymous: () => {
+        if (failures-- > 0) throw error;
+      },
+    };
+    assert.equal(await command(h, 'off'), null);
+    assert.deepEqual(puts(h), [0]);
+    const tries = h.server.calls.filter((c) => c.name === 'refusesAnonymous').map((c) => c.args[0]);
+    assert.equal(tries.length, 2);
+    assert.ok(tries[0] <= 1000, 'the first try leaves time for the second one');
+    assert.deepEqual(keys(h), [KEY]);
+    await h.app.stop();
+  }
+});
+
+test('restarted, the proof still fails: "off" refused, the doubt said, not kept', async () => {
+  for (const [error, tries] of [
+    [failure('timeout'), 2],
+    [status(503, { retryAfter: 5 * SECOND }), 1],
+    [status(429), 1],
+  ]) {
+    const h = await restarted((server) => (server.on.readSelf = failure('network')));
+    h.server.on = { refusesAnonymous: error };
+    assert.match(
+      await command(h, 'off'),
+      /could not check with the server that it is still the same boat: nothing was sent/,
+    );
+    assert.equal(h.server.count('refusesAnonymous'), tries);
+    h.server.on = { readSelf: failure('network') };
+    assert.match(await command(h, 'off'), /Not connected/, 'not the doubt of a past reading');
+    h.server.on = {};
+    await h.clock.advance(20 * MINUTE);
+    assert.deepEqual(keys(h), [KEY]);
+    assert.deepEqual(puts(h), []);
+    await h.app.stop();
+    assert.equal(h.clock.pending, 0);
+  }
+});
+
+test('restarted, /data unreadable: tried again for "off", else the storage is named', async () => {
+  let loads = 0;
+  let failures;
+  const start = (n) => {
+    failures = n;
+    return restarted((server, store) => {
+      const load = store.load.bind(store);
+      store.load = async () => {
+        loads += 1;
+        if (failures-- > 0) throw new Error('state file unreadable (EIO)');
+        return load();
+      };
+    });
+  };
+  let h = await start(1);
+  assert.equal(await command(h, 'off'), null);
+  assert.deepEqual(puts(h), [0]);
+  assert.deepEqual(keys(h), [KEY]);
+  await h.app.stop();
+
+  h = await start(Infinity);
+  loads = 0;
+  assert.match(await command(h, 'off'), /\(\/data\) cannot be read.*nothing was sent/);
+  assert.equal(loads, 1);
+  await h.clock.advance(35 * SECOND);
+  assert.ok(loads <= 5, `${loads}: one timer only`);
+  failures = 0;
+  await h.clock.advance(20 * MINUTE);
+  assert.deepEqual(keys(h), [KEY]);
+  assert.deepEqual(puts(h), []);
+  await h.app.stop();
+  assert.equal(h.clock.pending, 0);
 });
 
 test('nothing to keep: no question', async () => {

@@ -596,8 +596,8 @@
   {
     "name": "app: first reading without a limit",
     "file": "src/app.js",
-    "from": "await Promise.race([this.read({ asked: true }), limit]);",
-    "to": "await this.read({ asked: true });"
+    "from": "await Promise.race([this.readBoat(), limit]);",
+    "to": "await this.readBoat();"
   },
   {
     "name": "app: no reading after an off that went through",
@@ -644,8 +644,8 @@
   {
     "name": "app: another identity while /data is unreadable",
     "file": "src/app.js",
-    "from": "return created.size === 0 || created.has(newKey(ids)) ? newKey(ids) : null;",
-    "to": "return newKey(ids);"
+    "from": "      if (created.size === 0 || created.has(newKey(ids))) return newKey(ids);\n",
+    "to": "      if (true) return newKey(ids);\n"
   },
   {
     "name": "app: boat not told as soon as /data is read",
@@ -656,19 +656,19 @@
   {
     "name": "app: merged without a proof",
     "file": "src/app.js",
-    "from": "        suspect?.silent &&\n        readWith(suspect.entry, token) &&\n        (await target.client.refusesAnonymous());",
-    "to": "        suspect?.silent;"
+    "from": "suspect?.silent && readWith(suspect.entry, token) && (await this.refusesAnonymous(target));",
+    "to": "suspect?.silent;"
   },
   {
     "name": "app: merged on an open server",
     "file": "src/app.js",
-    "from": " &&\n        (await target.client.refusesAnonymous());",
+    "from": " && (await this.refusesAnonymous(target));",
     "to": ";"
   },
   {
     "name": "app: merged with another token",
     "file": "src/app.js",
-    "from": "        readWith(suspect.entry, token) &&\n",
+    "from": " && readWith(suspect.entry, token)",
     "to": ""
   },
   {
@@ -742,5 +742,89 @@
     "file": "src/app.js",
     "from": "suspect?.silent &&",
     "to": "suspect &&"
+  },
+  {
+    "name": "app: denied hidden after lost",
+    "file": "src/app.js",
+    "from": "`access:${end}`",
+    "to": "'access:end'"
+  },
+  {
+    "name": "app: end of a request hidden by the next reading",
+    "file": "src/app.js",
+    "from": " && !this.status.key?.startsWith('access:')",
+    "to": ""
+  },
+  {
+    "name": "app: wrong text while the boat is in question",
+    "file": "src/app.js",
+    "from": "asked ? T.command.whichBoat : T.command.unknown",
+    "to": "T.command.unknown"
+  },
+  {
+    "name": "app: boat question said for any switch",
+    "file": "src/app.js",
+    "from": "asked ? T.command.whichBoat : T.command.unknown",
+    "to": "T.command.whichBoat"
+  },
+  {
+    "name": "app: off sent to a boat in question",
+    "file": "src/app.js",
+    "from": "(x) => x.kind === 'switch' && thingIds(this.gladys, this.vessel, x).feature('state') === id,",
+    "to": "(x) =>\n        x.kind === 'switch' &&\n        [this.vessel, this.formerBoat()?.key].some(\n          (k) => k && thingIds(this.gladys, k, x).feature('state') === id,\n        ),"
+  },
+  {
+    "name": "app: proof asked once only",
+    "file": "src/app.js",
+    "from": "if (!PASSING.has(err?.kind) || err.retryAfter > 0) throw err;",
+    "to": "throw err;"
+  },
+  {
+    "name": "app: proof asked again whatever the failure",
+    "file": "src/app.js",
+    "from": "if (!PASSING.has(err?.kind) || err.retryAfter > 0) throw err;",
+    "to": ""
+  },
+  {
+    "name": "app: proof asked again despite Retry-After",
+    "file": "src/app.js",
+    "from": " || err.retryAfter > 0) throw err;",
+    "to": ") throw err;"
+  },
+  {
+    "name": "app: first try of the proof too long",
+    "file": "src/app.js",
+    "from": "refusesAnonymous(TIMEOUTS.PROOF)",
+    "to": "refusesAnonymous()"
+  },
+  {
+    "name": "app: doubt not said",
+    "file": "src/app.js",
+    "from": "T.command[this.target.doubt] ?? T.command.notConnected",
+    "to": "T.command.notConnected"
+  },
+  {
+    "name": "app: doubt of a past reading",
+    "file": "src/app.js",
+    "from": "    target.doubt = null;\n    try {",
+    "to": "    try {"
+  },
+  {
+    "name": "app: /data not tried again for an off",
+    "file": "src/app.js",
+    "from": "if (this.target?.doubt !== 'storage' || !(await this.memory.tryNow())) return;",
+    "to": "return;"
+  },
+  {
+    "name": "memory: two readings of the file on their timers",
+    "file": "src/memory.js",
+    "from": "    if (this.timer !== null) this.timers.clearTimeout(this.timer);\n    this.timer = null;\n    if (!this.ready)",
+    "to": "    this.timer = null;\n    if (!this.ready)"
+  },
+  {
+    "name": "client: proof without its duration",
+    "file": "src/client.js",
+    "from": "{ auth: false, timeout });\n      const error",
+    "to": "{ auth: false });\n      const error"
   }
 ]
